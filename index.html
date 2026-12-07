@@ -252,10 +252,11 @@ body:not(.menu) #title{display:none}
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="vendor/three.min.js"></script>
 <script>
 {
 const T0=performance.now();
+const DEV=/[?&]dev/.test(location.search); // ?dev: unfinished features, hidden from players
 const $=s=>document.querySelector(s);
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
