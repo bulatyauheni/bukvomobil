@@ -1,0 +1,11 @@
+{
+  "name": "bukvomobil",
+  "private": true,
+  "description": "Буквомобиль: дымовой тест старта игры",
+  "scripts": {
+    "test": "node tests/smoke.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.61.1"
+  }
+}

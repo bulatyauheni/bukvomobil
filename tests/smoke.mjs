@@ -1,0 +1,145 @@
+// S0.1 smoke test: the game loads, starts from the menu, a hit scores and the letter is spoken.
+// Run: npm test  (needs: npm install && npx playwright install chromium)
+import http from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const SHOTS = path.join(ROOT, 'tests', 'screenshots');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+
+function startServer() {
+  const server = http.createServer(async (req, res) => {
+    try {
+      let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+      if (p.endsWith('/')) p += 'index.html';
+      const file = path.resolve(ROOT, '.' + p);
+      if (file !== ROOT && !file.startsWith(ROOT + path.sep)) { res.writeHead(403).end(); return; }
+      const body = await readFile(file);
+      res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' }).end(body);
+    } catch {
+      res.writeHead(404).end('not found');
+    }
+  });
+  return new Promise(ok => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+let failed = false;
+function check(ok, label, detail = '') {
+  console.log(`${ok ? '✔' : '✘'} ${label}${detail ? ' — ' + detail : ''}`);
+  if (!ok) failed = true;
+  return ok;
+}
+class Stop extends Error {}
+const must = (ok, label, detail) => { if (!check(ok, label, detail)) throw new Stop(); };
+// Full-page shot: a failure is a failed check. Element shots are extras: a hidden element is skipped.
+async function shot(page, file, label) {
+  try { await page.screenshot({ path: path.join(SHOTS, file) }); check(true, `скриншот ${file}`, label); }
+  catch (e) { check(false, `скриншот ${file}`, e.message.split('\n')[0]); }
+}
+async function elShot(page, sel, file, label) {
+  // locator.screenshot() waits for the element to stop moving, which never happens while the game
+  // loop runs, so cut the element's box out of a page screenshot instead.
+  // Union of the element and its children: some HUD chips overflow their container.
+  const box = await page.evaluate(sel => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const n of [el, ...el.querySelectorAll('*')]) {
+      const r = n.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+    }
+    return x0 < x1 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+  }, sel);
+  if (!box || box.width < 1 || box.height < 1) { console.log(`  · ${file} — ${label}: элемент не виден, пропущен`); return; }
+  const pad = 6, clip = { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad) };
+  clip.width = box.width + 2 * pad; clip.height = box.height + 2 * pad;
+  await page.screenshot({ path: path.join(SHOTS, file), clip });
+  console.log(`  · ${file} — ${label}`);
+}
+const waitFor = async (page, fn, arg, timeout) => {
+  try { await page.waitForFunction(fn, arg, { timeout }); return true; } catch { return false; }
+};
+
+const server = await startServer();
+const url = `http://127.0.0.1:${server.address().port}/?debug`;
+await mkdir(SHOTS, { recursive: true });
+const browser = await chromium.launch();
+const errors = [];
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('pageerror', e => errors.push('pageerror: ' + (e.stack || e.message)));
+  await page.addInitScript(() => {
+    window.__spoken = [];
+    const ss = window.speechSynthesis;
+    if (!ss) return;
+    const orig = ss.speak.bind(ss);
+    ss.speak = u => { window.__spoken.push(String(u && u.text)); try { orig(u); } catch {} };
+  });
+
+  await page.goto(url);
+
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000),
+    'игра загрузилась: __g.letters не пуст');
+  must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
+
+  await page.click('[data-mode="free"]');
+  await shot(page, 'menu.png', 'меню перед «Поехали!»');
+  await elShot(page, '#cars', 'menu-cars.png', 'выбор машины');
+  await page.click('#go');
+  must(await waitFor(page, () => !document.body.classList.contains('menu'), null, 5000),
+    'после «Поехали!» меню закрылось');
+  await page.waitForTimeout(800);
+  await shot(page, 'start.png', 'сразу после «Поехали!»');
+
+  const i = await page.evaluate(() => window.__g.letters.findIndex(L => L.state === 'idle'));
+  must(i >= 0, 'есть буква в состоянии idle', `индекс ${i}`);
+
+  const { before, after, name } = await page.evaluate(i => {
+    const g = window.__g, before = g.score;
+    g.hit(i, 0, 1);
+    return { before, after: g.score, name: g.letters[i].d[1] };
+  }, i);
+  must(after === before + 1, 'попадание засчитано: score +1', `${before} → ${after}`);
+
+  const said = await waitFor(page, n => window.__spoken.some(t => t.includes(n)), name, 3000);
+  const spoken = await page.evaluate(() => window.__spoken);
+  must(said, `произнесено название буквы «${name}»`, said ? '' : 'сказано: ' + JSON.stringify(spoken));
+
+  await page.waitForTimeout(600);
+  await shot(page, 'game.png', 'после попадания по букве');
+  await elShot(page, '#score', 'hud-score.png', 'счёт');
+  await elShot(page, '#hp', 'hud-hp.png', 'здоровье машины');
+  await elShot(page, '#pw', 'hud-ammo.png', 'патроны и бонусы');
+  await elShot(page, '#map', 'hud-map.png', 'мини-карта');
+  await elShot(page, '#fire', 'hud-fire.png', 'кнопка огня');
+
+  // «Найди букву»: the compass shows after the hint button is pressed.
+  await page.click('#menuBtn');
+  await page.click('[data-mode="find"]');
+  await page.click('#go');
+  must(await waitFor(page, () => window.__g.target, null, 15000), 'в «Найди букву» загадана буква');
+  await page.click('#hintBtn');
+  must(await waitFor(page, () => document.querySelector('#compass').classList.contains('on'), null, 3000),
+    'после подсказки виден компас');
+  await page.waitForTimeout(500); // the compass fades in over .3 s
+  await shot(page, 'find.png', '«Найди букву» с компасом');
+  await elShot(page, '#compass', 'hud-compass.png', 'компас');
+  await elShot(page, '#targetBox', 'hud-target.png', 'загаданная буква');
+
+  await page.waitForTimeout(1400);
+} catch (e) {
+  if (!(e instanceof Stop)) check(false, 'тест упал с исключением', e.message.split('\n')[0]);
+} finally {
+  check(errors.length === 0, 'нет ошибок в консоли и pageerror', errors.join('\n  '));
+  await browser.close();
+  server.close();
+}
+process.exit(failed ? 1 : 0);
