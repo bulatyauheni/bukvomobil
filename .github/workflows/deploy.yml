@@ -1,0 +1,61 @@
+# S0.2: every push to main runs the smoke test and, only if it is green, publishes the game to GitHub Pages.
+# Pull requests run the test only.
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: tests/screenshots/
+          if-no-files-found: warn
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # Deny-list, so new game folders (vendor/, audio/, ...) are published without touching this file.
+      - name: Build _site
+        run: |
+          rsync -a --prune-empty-dirs \
+            --exclude=.git --exclude=.github --exclude=.gitignore --exclude=node_modules --exclude=tests \
+            --exclude=package.json --exclude=package-lock.json --exclude=CLAUDE.md --exclude='*.md' \
+            --exclude=_site \
+            ./ _site/
+          find _site -type f | sort
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

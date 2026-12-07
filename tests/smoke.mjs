@@ -90,6 +90,11 @@ try {
     'игра загрузилась: __g.letters не пуст');
   must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
 
+  // No bots: they move and shoot at random, which makes the run non-deterministic.
+  // The choice is saved in localStorage, so it also holds for the «Найди букву» round below.
+  await page.click('[data-bots="0"]');
+  must(await page.getAttribute('[data-bots="0"]', 'aria-pressed') === 'true', 'боты выключены (Боты: Нет)');
+
   await page.click('[data-mode="free"]');
   await shot(page, 'menu.png', 'меню перед «Поехали!»');
   await elShot(page, '#cars', 'menu-cars.png', 'выбор машины');
