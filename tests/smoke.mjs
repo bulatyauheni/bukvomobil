@@ -121,6 +121,19 @@ try {
   await elShot(page, '#map', 'hud-map.png', 'мини-карта');
   await elShot(page, '#fire', 'hud-fire.png', 'кнопка огня');
 
+  // «Найди букву»: the compass shows after the hint button is pressed.
+  await page.click('#menuBtn');
+  await page.click('[data-mode="find"]');
+  await page.click('#go');
+  must(await waitFor(page, () => window.__g.target, null, 15000), 'в «Найди букву» загадана буква');
+  await page.click('#hintBtn');
+  must(await waitFor(page, () => document.querySelector('#compass').classList.contains('on'), null, 3000),
+    'после подсказки виден компас');
+  await page.waitForTimeout(500); // the compass fades in over .3 s
+  await shot(page, 'find.png', '«Найди букву» с компасом');
+  await elShot(page, '#compass', 'hud-compass.png', 'компас');
+  await elShot(page, '#targetBox', 'hud-target.png', 'загаданная буква');
+
   await page.waitForTimeout(1400);
 } catch (e) {
   if (!(e instanceof Stop)) check(false, 'тест упал с исключением', e.message.split('\n')[0]);
