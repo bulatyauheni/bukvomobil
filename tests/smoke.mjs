@@ -131,13 +131,42 @@ try {
   await page.click('[data-mode="find"]');
   await page.click('#go');
   must(await waitFor(page, () => window.__g.target, null, 15000), 'в «Найди букву» загадана буква');
+
+  // S1.2: a glowing trail runs on the ground from the car to the letter to find.
+  must(await waitFor(page, () => window.__g.trail.visible && window.__g.trail.n >= 2, null, 5000),
+    'виден след к букве', JSON.stringify(await page.evaluate(() => { const t = window.__g.trail; return { visible: t.visible, n: t.n }; })));
+  // Turn the car toward the letter so the trail is in frame on find.png.
+  await page.evaluate(() => { const g = window.__g, t = g.trail; g.car.h = Math.atan2(t.tx - g.car.x, t.tz - g.car.z); g.car.v = 0; g.snap(); });
+  await page.waitForTimeout(400); // the trail recomputes 5 times a second
+  const tr = await page.evaluate(() => {
+    const g = window.__g, t = g.trail, L = g.letters.find(l => l.d === g.target), p = t.pts;
+    const d = q => Math.hypot(q[0] - L.x, q[2] - L.z);
+    const low = p.filter(q => q[1] < Math.max(g.gnd(q[0], q[2]), 0) + .1).length;
+    return { n: t.n, first: d(p[0]), last: d(p[p.length - 1]), low };
+  });
+  must(tr.last < tr.first, 'след ведёт к загаданной букве', `первая точка ${tr.first.toFixed(1)} м, последняя ${tr.last.toFixed(1)} м до буквы`);
+  check(tr.low === 0, 'точки следа лежат над рельефом, а не в нём', tr.low ? `под землёй: ${tr.low}` : `точек: ${tr.n}`);
   await page.click('#hintBtn');
   must(await waitFor(page, () => document.querySelector('#compass').classList.contains('on'), null, 3000),
     'после подсказки виден компас');
   await page.waitForTimeout(500); // the compass fades in over .3 s
-  await shot(page, 'find.png', '«Найди букву» с компасом');
+  await shot(page, 'find.png', '«Найди букву» со следом и компасом');
   await elShot(page, '#compass', 'hud-compass.png', 'компас');
   await elShot(page, '#targetBox', 'hud-target.png', 'загаданная буква');
+
+
+  // The «След к букве» switch turns the trail off and survives a reload.
+  await page.click('#menuBtn');
+  await page.click('#trailBtn');
+  must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'переключатель «След к букве» выключен');
+  await page.click('#go');
+  await page.waitForTimeout(500);
+  must(!(await page.evaluate(() => window.__g.trail.visible)), 'выключенный след не виден');
+  await page.reload();
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра перезагрузилась');
+  must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'после перезагрузки след всё ещё выключен');
+  await page.click('#trailBtn');
+  must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
 
   await page.waitForTimeout(1400);
 } catch (e) {

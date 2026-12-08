@@ -1,6 +1,6 @@
 # Архитектура Буквомобиля
 
-Игра — это `index.html`: CSS в `<style>`, разметка меню и HUD, затем один большой `<script type="module">`. Перед ним подключается three.js r128 из `vendor/three.min.js` (локальная копия, без CDN). Новые подсистемы выносятся в ES-модули в `js/` (пока их нет), см. «Модули» ниже. mqtt 5.10.1 подгружается с CDN только при сетевой игре (раздел `hosting / joining`). Номера строк быстро устаревают, поэтому ищите по заголовкам разделов и именам функций (`grep -n "function updCar" index.html`).
+Игра — это `index.html`: CSS в `<style>`, разметка меню и HUD, затем один большой `<script type="module">`. Перед ним подключается three.js r128 из `vendor/three.min.js` (локальная копия, без CDN). Новые подсистемы выносятся в ES-модули в `js/`, см. «Модули» ниже. mqtt 5.10.1 подгружается с CDN только при сетевой игре (раздел `hosting / joining`). Номера строк быстро устаревают, поэтому ищите по заголовкам разделов и именам функций (`grep -n "function updCar" index.html`).
 
 ## Разделы скрипта по порядку
 
@@ -19,7 +19,7 @@
 | gameplay | счёт, попадание по букве | `updScore()`, `hit(L,nx,nz)`, `resolveHit()`, `hitFx(e)` |
 | ammo and super powers | патроны и бонусы (щит, турбо, огонь без остановки, ремонт) | `AMMO`, `reward()`, `pw`, `updPowers()` |
 | UI | меню, тексты, старт игры | `applyTexts()`, `startGame()`, обработчики кнопок |
-| minimap and place names | мини-карта, компас, названия мест | `drawMap()`, `updFind()` (загаданная буква, подсказка, компас) |
+| minimap and place names | мини-карта, компас, след, названия мест | `drawMap()`, `targetLetter()` (буква на острове, на которую указывают компас и след), `updFind()` (загаданная буква, подсказка, компас), `TRAIL` |
 | hosting / joining | сетевая игра через MQTT | `NET_VER`, `BROKERS`, `hostGame()`, `joinGame(code)`, `hostData()`, `clientData()`, `netSend()`, `goClick()` |
 | other players' cars | машины других игроков и ботов | `remotes` (Map), `updRemotes(dt)` |
 | shooting | оружие каждой машины | `WEAP`, `fire()`, `spawnShot()`, `beamFire()`, `robotPick()`, `sendDmg()`, `takeShot()`, `updShots()` |
@@ -43,6 +43,12 @@
   { …
   const X=createX({THREE,scene,gnd, get time(){return time}, get CAR(){return CAR}, isClient:()=>isClient()});
   ```
+
+- Импорт пишется с `?v=dev`; при публикации `deploy.yml` подставляет короткий sha коммита (правило в AGENTS.md).
+
+| Модуль | Что делает | Как подключён |
+| --- | --- | --- |
+| `js/trail.js` | светящийся пунктир (28 капель, один `InstancedMesh`) от машины к загаданной букве в «Найди букву». Путь — прямая, пересчёт 5 раз в секунду; первая капля в 4 м от машины в сторону буквы, шаг до 4,5 м (до ~125 м), за последние 5 м до буквы капли гаснут. Капли стоят на нарисованном рельефе: максимум из `gnd()` и треугольника сетки земли (`TERR`), не ниже воды | `const TRAIL=createTrail({…})` после `updFind`; `TRAIL.update(dt)` в каждом кадре в `frame`; `TRAIL.setEnabled(trailOn)` — переключатель «След к букве» (`#trailBtn`) |
 
 ## Главный цикл
 
@@ -122,7 +128,7 @@ flowchart LR
 
 ## Настройки
 
-`localStorage['bukvomobil']` — JSON вида `{lang, mode, car, voice, name, gfx, bots, botLvl}`. Читается в начале скрипта в `prefs`, пишется в `savePrefs()` при старте игры и при смене настроек в меню. Новые поля проверяйте при чтении: у игроков лежат старые настройки.
+`localStorage['bukvomobil']` — JSON вида `{lang, mode, car, voice, name, gfx, bots, botLvl, trail}`. `trail` — след к букве; всё, кроме `false`, значит «включён». Читается в начале скрипта в `prefs`, пишется в `savePrefs()` при старте игры и при смене настроек в меню. Новые поля проверяйте при чтении: у игроков лежат старые настройки.
 
 ## Флаги URL
 
@@ -147,5 +153,6 @@ flowchart LR
 | `mk(type)`, `morph(C,m)` | построить модель машины, трансформировать робота |
 | `botSim(sec)` | прокрутить ботов и буквы на `sec` секунд вперёд |
 | `remotes`, `board`, `voice`, `myName`, `gfx`, `eng`, `genMs` | разное: соперники, таблица гонки, голос, имя, графика, звук мотора, время генерации острова |
+| `trail`, `TRAIL` | след к букве: `trail` — геттер `{visible, n, pts, tx, tz}` (виден ли, сколько капель нарисовано, точки от машины к букве, координаты буквы); `TRAIL` — сам модуль (`setEnabled`, `update`, `mat`) |
 
 Хуки нужны тестам и ручной отладке. Новый хук добавляйте в конец объекта, существующие не переименовывайте: на них опирается `tests/smoke.mjs`.
