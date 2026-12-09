@@ -54,6 +54,13 @@ jobs:
             --exclude=_site \
             ./ _site/
           find _site -type f | sort
+      # Cache busting: local imports are written as '?v=dev' and get the short commit sha here.
+      - name: Stamp ?v=dev with the commit
+        run: |
+          V="${GITHUB_SHA::7}"
+          grep -rlF '?v=dev' _site | xargs -r sed -i "s/?v=dev/?v=$V/g"
+          if grep -rnF '?v=dev' _site; then echo "::error::?v=dev left in _site"; exit 1; fi
+          grep -rnoE "[^\"' ]+\?v=$V" _site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
