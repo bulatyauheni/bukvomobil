@@ -125,6 +125,9 @@ try {
   await elShot(page, '#pw', 'hud-ammo.png', 'патроны и бонусы');
   await elShot(page, '#map', 'hud-map.png', 'мини-карта');
   await elShot(page, '#fire', 'hud-fire.png', 'кнопка огня');
+  // S3.1: «Катаемся» writes no letter stats.
+  must(await page.evaluate(() => Object.keys(window.__g.progress.data.ru).length + Object.keys(window.__g.progress.data.en).length === 0),
+    'в «Катаемся» статистика букв не пишется');
 
   // «Найди букву»: the compass shows after the hint button is pressed.
   await page.click('#menuBtn');
@@ -154,6 +157,25 @@ try {
   await elShot(page, '#compass', 'hud-compass.png', 'компас');
   await elShot(page, '#targetBox', 'hud-target.png', 'загаданная буква');
 
+  // S3.1: ramming a wrong letter is a confusion with the asked one; hitting the asked one is a find.
+  const tk = await page.evaluate(() => window.__g.target[0]);
+  // The asked letter drops from the sky (2.5 s of game time); finish the fall without waiting.
+  const ts = await page.evaluate(() => { const g = window.__g, L = g.letters.find(l => l.d === g.target); g.ltick(3); return L && L.state; });
+  must(ts === 'idle' || ts === 'wob', 'загаданная буква стоит на острове', 'состояние ' + ts);
+  const wrong = await page.evaluate(() => {
+    const g = window.__g, i = g.letters.findIndex(L => L.state === 'idle' && L.d !== g.target && !(L.cool > 0));
+    if (i < 0) return null;
+    g.hit(i, 0, 1);
+    return g.letters[i].d[0];
+  });
+  must(!!wrong, 'есть неверная буква для тарана');
+  await page.evaluate(() => { const g = window.__g; g.hit(g.letters.findIndex(l => l.d === g.target), 0, 1); });
+  const pr = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
+  must(pr && pr.n >= 1, `у буквы «${tk}» записан показ`, JSON.stringify(pr));
+  must(pr.l >= 1 && pr.t.length >= 1, `у буквы «${tk}» записан успех после ошибки и время`, JSON.stringify(pr));
+  must(pr.e >= 1 && pr.c[wrong] >= 1, `таран «${wrong}» записан как путаница с «${tk}»`, JSON.stringify(pr.c));
+  must(pr.h >= 1, 'находка с подсказкой отмечена');
+
 
   // The «След к букве» switch turns the trail off and survives a reload.
   await page.click('#menuBtn');
@@ -165,6 +187,8 @@ try {
   await page.reload();
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра перезагрузилась');
   must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'после перезагрузки след всё ещё выключен');
+  const pr2 = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
+  must(pr2 && pr2.n === pr.n && pr2.l === pr.l && pr2.c[wrong] === pr.c[wrong], 'статистика букв пережила перезагрузку', JSON.stringify(pr2));
   await page.click('#trailBtn');
   must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
 
