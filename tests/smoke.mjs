@@ -134,6 +134,15 @@ try {
   await page.click('[data-mode="find"]');
   await page.click('#go');
   must(await waitFor(page, () => window.__g.target, null, 15000), 'в «Найди букву» загадана буква');
+  // S3.2: a new profile starts with the first letters of the order; only they stand on the island.
+  const isl = await page.evaluate(() => {
+    const g = window.__g, open = g.learn.open;
+    const on = g.letters.filter(L => L.state !== 'off').map(L => L.d[0]);
+    return { open, on, bad: on.filter(k => !open.includes(k)), t: g.target[0] };
+  });
+  must(isl.open.length === 6, 'новый профиль: открыто 6 букв', isl.open.join(' '));
+  must(isl.bad.length === 0 && isl.on.length > 0, 'на острове только открытые буквы', `на острове: ${isl.on.join(' ')}`);
+  must(isl.open.includes(isl.t), 'загадана открытая буква', isl.t);
 
   // S1.2: a glowing trail runs on the ground from the car to the letter to find.
   must(await waitFor(page, () => window.__g.trail.visible && window.__g.trail.n >= 2, null, 5000),
@@ -170,11 +179,78 @@ try {
   });
   must(!!wrong, 'есть неверная буква для тарана');
   await page.evaluate(() => { const g = window.__g; g.hit(g.letters.findIndex(l => l.d === g.target), 0, 1); });
-  const pr = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
+  let pr = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
   must(pr && pr.n >= 1, `у буквы «${tk}» записан показ`, JSON.stringify(pr));
   must(pr.l >= 1 && pr.t.length >= 1, `у буквы «${tk}» записан успех после ошибки и время`, JSON.stringify(pr));
   must(pr.e >= 1 && pr.c[wrong] >= 1, `таран «${wrong}» записан как путаница с «${tk}»`, JSON.stringify(pr.c));
   must(pr.h >= 1, 'находка с подсказкой отмечена');
+
+  // S3.2: Leitner boxes. A round: wait for the next letter, let it land, ram it quickly.
+  const round = () => page.evaluate(() => {
+    const g = window.__g;
+    for (let i = 0; i < 20 && !g.target; i++) g.botSim(1);
+    if (!g.target) return null;
+    g.ltick(3);
+    const k = g.target[0], i = g.letters.findIndex(l => l.d === g.target);
+    const asked = g.learn.open.includes(k);
+    g.hit(i, 0, 1);
+    return { k, asked, b: g.progress.data.ru[k].b, kk: g.progress.data.ru[k].k };
+  });
+  const up0 = await page.evaluate(() => window.__g.learn.cfg.up[0]);
+  const seen = {}; let promoted = null, offSet = false;
+  for (let n = 0; n < 40 && !promoted; n++) {
+    const r = await round();
+    if (!r) break;
+    if (!r.asked) offSet = true;
+    seen[r.k] = (seen[r.k] || 0) + 1;
+    if (r.b === 1) promoted = { k: r.k, finds: seen[r.k] };
+  }
+  must(!offSet, 'загадываются только открытые буквы', JSON.stringify(seen));
+  must(promoted && promoted.finds === up0, `после ${up0} быстрых находок подряд буква перешла в «учится»`, JSON.stringify({ promoted, seen }));
+
+  // Ramming a wrong letter drops the asked one from «knows» to «learning».
+  const dem = await page.evaluate(() => {
+    const g = window.__g;
+    for (let i = 0; i < 20 && !g.target; i++) g.botSim(1);
+    g.ltick(3);
+    const k = g.target[0]; g.learn.setBox(k, 2);
+    const i = g.letters.findIndex(L => L.state === 'idle' && L.d !== g.target && !(L.cool > 0));
+    if (i < 0) return null;
+    g.hit(i, 0, 1);
+    return { k, b: g.progress.data.ru[k].b };
+  });
+  must(dem && dem.b === 1, 'таран неверной буквы: загаданная из «знает» в «учится»', JSON.stringify(dem));
+
+  // When at most 3 open letters are below «knows», the next letter opens, is celebrated and asked first.
+  const unl = await page.evaluate(() => {
+    const g = window.__g, open = g.learn.open;
+    open.forEach((k, i) => g.learn.setBox(k, i < 4 ? 2 : 0));
+    g.hit(g.letters.findIndex(l => l.d === g.target), 0, 1); // finish the round
+    window.__spoken.length = 0;
+    for (let i = 0; i < 20 && !g.target; i++) g.botSim(1);
+    return { before: open, after: g.learn.open, t: g.target && g.target[0], card: document.querySelector('#card').textContent };
+  });
+  must(unl.after.length === 7 && unl.after[6] === 'С', 'четыре буквы «знает» → открылась седьмая «С»', unl.after.join(' '));
+  must(unl.t === 'С', 'новая буква загадана первой', unl.t);
+  must(/Новая буква/.test(unl.card), 'показана карточка «Новая буква!»', unl.card);
+  check(await page.evaluate(() => window.__spoken.some(t => t.includes('Новая буква'))), 'голос сказал «Новая буква!»',
+    JSON.stringify(await page.evaluate(() => window.__spoken)));
+  await page.waitForTimeout(300);
+  await elShot(page, '#card', 'card-new-letter.png', 'карточка новой буквы');
+  await page.evaluate(() => { const p = window.__g.progress; p.toggle(); });
+  await page.waitForTimeout(100);
+  await elShot(page, '#progressDbg', 'progress-table.png', 'таблица по P с коробками');
+  must(await page.evaluate(() => /открыто 7 из 33/.test(document.querySelector('#progressDbg').textContent)), 'в таблице по P «открыто 7 из 33»');
+  await page.evaluate(() => window.__g.progress.toggle());
+
+  // «Катаемся» still uses every letter.
+  await page.click('#menuBtn');
+  await page.click('[data-mode="free"]');
+  await page.click('#go');
+  await page.waitForTimeout(300);
+  const freeOn = await page.evaluate(() => { const g = window.__g, open = g.learn.open; return g.letters.filter(L => L.state !== 'off' && !open.includes(L.d[0])).length; });
+  must(freeOn > 0, 'в «Катаемся» на острове и неоткрытые буквы', `неоткрытых на острове: ${freeOn}`);
+  pr = await page.evaluate(k => window.__g.progress.data.ru[k], tk);
 
 
   // The «След к букве» switch turns the trail off and survives a reload.
@@ -188,7 +264,8 @@ try {
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра перезагрузилась');
   must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'после перезагрузки след всё ещё выключен');
   const pr2 = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
-  must(pr2 && pr2.n === pr.n && pr2.l === pr.l && pr2.c[wrong] === pr.c[wrong], 'статистика букв пережила перезагрузку', JSON.stringify(pr2));
+  must(pr2 && pr2.n === pr.n && pr2.l === pr.l && pr2.c[wrong] === pr.c[wrong] && pr2.b === pr.b, 'статистика букв и коробки пережили перезагрузку', JSON.stringify(pr2));
+  must(await page.evaluate(() => window.__g.learn.open.length === 7), 'после перезагрузки открыто 7 букв');
   await page.click('#trailBtn');
   must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
 
