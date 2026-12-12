@@ -28,7 +28,8 @@ const R=3.5,          // circle radius, m (car centre inside = in the circle)
   ASK_D=15,           // the voice invites once when the car comes this close
   ASK_RESET=40,       // ...and again only after driving this far away
   BACK_GAP=3,         // after a mode the car stands this far outside the circle edge
-  FADE_MS=320;        // matches the #fade CSS transition
+  FADE_MS=320,        // matches the #fade CSS transition
+  ICON_Y=10,ICON_S=1.6; // the icon floats small at roof height, so it does not hide the place behind it
 
 export function createStations(ctx){
   const {THREE,scene,gnd}=ctx;
@@ -60,7 +61,7 @@ export function createStations(ctx){
     // fill ring: one geometry per station, grown with setDrawRange (6 indices per segment)
     const fill=flat(new THREE.Mesh(new THREE.RingGeometry(R+.05,R+.5,SEG,1,Math.PI/2,Math.PI*2),fillMat));
     fill.position.y=.02;fill.geometry.setDrawRange(0,0);
-    const icon=new THREE.Sprite(new THREE.SpriteMaterial({map:iconTex(row.icon),transparent:true}));icon.scale.set(2.6,2.6,1);icon.position.y=4;g.add(icon);
+    const icon=new THREE.Sprite(new THREE.SpriteMaterial({map:iconTex(row.icon),transparent:true}));icon.scale.set(ICON_S,ICON_S,1);icon.position.y=ICON_Y;g.add(icon);
     return {...row,x,z,r:R,ux,uz,g,fill,icon,visible:false,hold:0,armed:true,asked:false};
   });
 
@@ -114,7 +115,7 @@ export function createStations(ctx){
     for(const s of list){
       const on=allowed(s);s.visible=on;s.g.visible=on;
       if(!on){s.hold=0;setFill(s,0);continue}
-      s.icon.position.y=4+Math.sin(t*2)*.25;
+      s.icon.position.y=ICON_Y+Math.sin(t*2)*.25;
       discMat.opacity=.42+Math.sin(t*3)*.1;
       // the icon fades out near the camera, so it never fills the screen (e.g. right after coming back)
       const dc=ctx.cam.position.distanceTo(s.icon.getWorldPosition(v3));s.icon.material.opacity=Math.min(1,Math.max(0,(dc-9)/5));

@@ -286,7 +286,7 @@ try {
   await page.click('#trailBtn');
   must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
 
-  // H1: stations, with ?dev. The circle by the hut on chicken legs opens a placeholder mode.
+  // H1: stations, with ?dev. The circle by the hut on chicken legs opens the broom flight (F1; a placeholder without ?dev).
   await page.goto(url + '&dev');
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?dev');
   await page.click('[data-mode="free"]');
@@ -335,14 +335,11 @@ try {
   check(half > .5 && half < 2, 'в круге бежит обводка', `${half.toFixed(2)} с из 2`);
   await shot(page, 'station-hold.png', 'машина в круге, обводка заполняется');
   await page.evaluate(() => { const g = window.__g; for (let t = 0; t < 1.2 && g.stations.info().phase === 'idle'; t += .05) g.stations.tick(.05); });
-  must(await waitFor(page, () => window.__g.stations.current === 'yaga' && !document.querySelector('#stationStub').hidden, null, 4000),
-    'постояли в круге 2 с → открылась заглушка');
-  must(/метле/.test(await page.textContent('#stubTxt')), 'на заглушке «Скоро тут будет полёт на метле!»');
-  await page.waitForTimeout(500);
-  await shot(page, 'station-stub.png', 'заглушка режима');
-  await page.click('#stubBack');
-  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#stationStub').hidden, null, 3000),
-    '«Назад» вернул на остров');
+  must(await waitFor(page, () => window.__g.stations.current === 'yaga' && window.__g.runner.active, null, 4000),
+    'постояли в круге 2 с → начался полёт на метле');
+  await page.keyboard.press('Escape');
+  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#runner').hidden, null, 3000),
+    'Esc посреди полёта вернул на остров');
   const back = await page.evaluate(() => {
     const g = window.__g, s = g.stations.list[0], c = g.car, d = Math.hypot(c.x - s.x, c.z - s.z);
     const dot = (Math.sin(c.h) * (c.x - s.x) + Math.cos(c.h) * (c.z - s.z)) / d;
@@ -352,7 +349,70 @@ try {
   must(back.dot > .9, 'машина стоит мордой от круга', `cos = ${back.dot.toFixed(2)}`);
   must(await page.evaluate(() => { const g = window.__g; for (let t = 0; t < 3; t += .05) g.stations.tick(.05); return g.stations.info().phase === 'idle'; }),
     'стоя рядом 3 с, режим сам не запускается снова');
-  await shot(page, 'station-back.png', 'после «Назад»');
+  await shot(page, 'station-back.png', 'после возврата из полёта');
+
+  // F1: the broom flight — three lanes, one key press = one lane, stars, a 60 s round, back to the island.
+  await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
+  must(await waitFor(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 4000), 'полёт начался');
+  const r0 = await page.evaluate(() => { const r = window.__g.runner; return { lane: r.lane, t: r.t, stars: r.stars, n: r.objects.length, lead: r.lead(),
+    hud: getComputedStyle(document.querySelector('#score')).display, flying: document.body.classList.contains('flying') }; });
+  check(r0.lane === 0 && r0.stars === 0 && r0.n > 0, 'в начале средняя полоса, звёзд 0, впереди ряды', JSON.stringify(r0));
+  check(r0.lead >= 3, 'ряд виден из тумана не меньше чем за 3 с', `${r0.lead.toFixed(2)} с`);
+  check(r0.flying && r0.hud === 'none', 'HUD острова спрятан');
+  await page.waitForTimeout(1200);
+  await shot(page, 'runner-fly.png', 'полёт на метле со стороны камеры');
+  // a key press changes the lane right in the key handler, before any frame
+  const lanes = [];
+  for (const k of ['ArrowLeft', 'ArrowLeft', 'KeyD', 'ArrowRight', 'ArrowRight', 'KeyA']) {
+    await page.keyboard.press(k);
+    lanes.push(await page.evaluate(() => window.__g.runner.lane));
+  }
+  check(JSON.stringify(lanes) === '[-1,-1,0,1,1,0]', '← → A D: одно нажатие — одна полоса, на краю лишнее нажатие ничего не ломает', JSON.stringify(lanes));
+  const rep = await page.evaluate(() => {
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', repeat: true, bubbles: true }));
+    return window.__g.runner.lane;
+  });
+  check(rep === 0, 'автоповтор зажатой клавиши полосу не меняет', `lane ${rep}`);
+  const mid = await page.evaluate(() => { const r = window.__g.runner; r.tick(.2); r.move(-1); r.tick(.09); return r.x; });
+  check(mid < -.3 && mid > -2.7, 'переход между полосами плавный', `x = ${mid.toFixed(2)}`);
+  await shot(page, 'runner-lane.png', 'переход между полосами');
+  await page.evaluate(() => window.__g.runner.tick(.3));
+  check(await page.evaluate(() => Math.abs(window.__g.runner.x + 3) < .01), 'за ~0,2 с доехали до левой полосы');
+  // steer into the nearest star's lane and fly into it
+  const got = await page.evaluate(() => {
+    const r = window.__g.runner;
+    for (let i = 0; i < 200 && r.stars === 0; i++) {
+      const s = r.objects.find(o => o.kind === 'star' && o.z < -2);
+      if (s && s.lane !== r.lane) r.move(Math.sign(s.lane - r.lane));
+      r.tick(.05);
+    }
+    return { stars: r.stars, t: r.t };
+  });
+  must(got.stars >= 1, 'собрали звезду', JSON.stringify(got));
+  check(await page.textContent('#runN') === String(got.stars), 'счётчик звёзд на экране', await page.textContent('#runN'));
+  // the rest of the round in game time
+  const fin = await page.evaluate(() => { const r = window.__g.runner; for (let i = 0; i < 1400 && r.active; i++) r.tick(.05); return { phase: r.phase, t: r.t, stars: r.stars }; });
+  must(fin.phase === 'end' && fin.t === 60, 'раунд кончился через 60 с', JSON.stringify(fin));
+  const endTxt = await page.textContent('#runEndTxt');
+  check(endTxt === `Собрано звёзд: ${fin.stars}`, 'итог «Собрано звёзд: N»', endTxt);
+  check(await page.evaluate(() => window.__spoken.some(t => /^Молодец! Ты собрал \d+ (звёзд|звезд[уы])!$/.test(t))), 'голос: «Молодец! Ты собрал N звёзд!»',
+    JSON.stringify(await page.evaluate(() => window.__spoken)));
+  await page.waitForTimeout(600);
+  await shot(page, 'runner-end.png', 'итог раунда');
+  await page.click('#runNext');
+  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#runner').hidden, null, 3000),
+    '«Дальше» вернул на остров');
+  const back2 = await page.evaluate(() => {
+    const g = window.__g, s = g.stations.list[0], c = g.car, d = Math.hypot(c.x - s.x, c.z - s.z);
+    return { d, r: s.r, flying: document.body.classList.contains('flying'), hud: getComputedStyle(document.querySelector('#score')).display };
+  });
+  must(back2.d > back2.r && back2.d < back2.r + 6, 'после полёта машина у круга, вне его', JSON.stringify(back2));
+  check(!back2.flying && back2.hud !== 'none', 'HUD острова снова виден');
+  // the result screen goes back by itself after 8 s
+  await page.evaluate(() => window.__g.stations.enter('yaga'));
+  must(await waitFor(page, () => window.__g.runner.active, null, 4000), 'второй полёт начался');
+  await page.evaluate(() => { const r = window.__g.runner; while (r.active) r.tick(.05); for (let i = 0; i < 150; i++) r.tick(.05); });
+  check(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), 'итог сам вернул на остров через 8 с');
   // «Найди букву» has no stations even with ?dev.
   await page.click('#menuBtn');
   await page.click('[data-mode="find"]');
