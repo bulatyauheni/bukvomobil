@@ -62,6 +62,19 @@ async function elShot(page, sel, file, label) {
   await page.screenshot({ path: path.join(SHOTS, file), clip });
   console.log(`  · ${file} — ${label}`);
 }
+// H1: the hut on chicken legs, near and from afar, seen from the station side (it turns to face the car).
+async function hutShots(page, near, far) {
+  for (const [file, dist, label] of [[near, 24, 'избушка на курьих ножках вблизи'], [far, 70, 'избушка издалека']]) {
+    await page.evaluate(dist => {
+      const g = window.__g, s = g.stations.list[0], P = g.PADS.find(p => p.id === 'swamp');
+      let ux = s.x - P.x, uz = s.z - P.z; const l = Math.hypot(ux, uz); ux /= l; uz /= l;
+      const a = .5, vx = ux * Math.cos(a) + uz * Math.sin(a), vz = -ux * Math.sin(a) + uz * Math.cos(a);
+      Object.assign(g.car, { x: P.x + vx * dist, z: P.z + vz * dist, h: Math.atan2(-vx, -vz), v: 0 }); g.snap();
+    }, dist);
+    await page.waitForTimeout(1800);
+    await shot(page, file, label);
+  }
+}
 const waitFor = async (page, fn, arg, timeout) => {
   try { await page.waitForFunction(fn, arg, { timeout }); return true; } catch { return false; }
 };
@@ -128,6 +141,10 @@ try {
   // S3.1: «Катаемся» writes no letter stats.
   must(await page.evaluate(() => Object.keys(window.__g.progress.data.ru).length + Object.keys(window.__g.progress.data.en).length === 0),
     'в «Катаемся» статистика букв не пишется');
+
+  // H1: without ?dev the station circle is hidden, but the new hut on chicken legs stands where the swamp hut was.
+  must(await page.evaluate(() => window.__g.stations.list.every(s => !s.visible)), 'без ?dev круга станции нет');
+  await hutShots(page, 'hut-near.png', 'hut-far.png');
 
   // «Найди букву»: the compass shows after the hint button is pressed.
   await page.click('#menuBtn');
@@ -268,6 +285,82 @@ try {
   must(await page.evaluate(() => window.__g.learn.open.length === 7), 'после перезагрузки открыто 7 букв');
   await page.click('#trailBtn');
   must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
+
+  // H1: stations, with ?dev. The circle by the hut on chicken legs opens a placeholder mode.
+  await page.goto(url + '&dev');
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?dev');
+  await page.click('[data-mode="free"]');
+  await page.click('#go');
+  must(await waitFor(page, () => window.__g.stations.list[0].visible, null, 3000), 'с ?dev в «Катаемся» виден круг у избушки',
+    JSON.stringify(await page.evaluate(() => window.__g.stations.list)));
+  // Drive straight across the circle at speed: it must not launch.
+  await page.evaluate(() => {
+    window.__spoken.length = 0;
+    const g = window.__g, s = g.stations.list[0], P = g.PADS.find(p => p.id === 'swamp');
+    let ux = s.x - P.x, uz = s.z - P.z; const l = Math.hypot(ux, uz); ux /= l; uz /= l;
+    const px = uz, pz = -ux;   // across the circle, parallel to the hut front
+    Object.assign(g.car, { x: s.x - px * 25, z: s.z - pz * 25, h: Math.atan2(px, pz), v: 0 }); g.snap();
+    g.inp.u = 1;
+  });
+  // Game time, not real time: headless Chromium draws only a few frames a second.
+  const pass = await page.evaluate(() => {
+    const g = window.__g, s = g.stations.list[0];
+    let minD = 1e9, vIn = 0, maxHold = 0;
+    for (let t = 0; t < 4; t += .05) {
+      g.step(.05); g.stations.tick(.05);
+      const d = Math.hypot(g.car.x - s.x, g.car.z - s.z);
+      if (d < minD) { minD = d; vIn = g.car.v; }
+      maxHold = Math.max(maxHold, g.stations.info().hold);
+    }
+    g.inp.u = 0;
+    return { minD, vIn, maxHold, cur: g.stations.current, phase: g.stations.info().phase };
+  });
+  must(pass.minD < 2, 'машина проехала через круг', `ближе всего ${pass.minD.toFixed(1)} м, скорость ${pass.vIn.toFixed(1)} м/с`);
+  must(pass.cur === null && pass.phase === 'idle', 'проезд через круг режим не запустил', JSON.stringify(pass));
+  check(await page.evaluate(() => window.__spoken.some(t => t.includes('метле'))), 'голос позвал «Хочешь полетать на метле?»',
+    JSON.stringify(await page.evaluate(() => window.__spoken)));
+  // A view of the circle and the hut, then stand in the circle.
+  await page.evaluate(() => {
+    const g = window.__g, s = g.stations.list[0], P = g.PADS.find(p => p.id === 'swamp');
+    let ux = s.x - P.x, uz = s.z - P.z; const l = Math.hypot(ux, uz); ux /= l; uz /= l;
+    Object.assign(g.car, { x: s.x + ux * 10, z: s.z + uz * 10, h: Math.atan2(-ux, -uz), v: 0 }); g.snap();
+  });
+  await page.waitForTimeout(1500);
+  await shot(page, 'station.png', 'избушка и круг станции (?dev)');
+  const half = await page.evaluate(() => {
+    const g = window.__g, s = g.stations.list[0]; Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap();
+    for (let t = 0; t < 1.2; t += .05) g.stations.tick(.05);
+    return g.stations.info().hold;
+  });
+  check(half > .5 && half < 2, 'в круге бежит обводка', `${half.toFixed(2)} с из 2`);
+  await shot(page, 'station-hold.png', 'машина в круге, обводка заполняется');
+  await page.evaluate(() => { const g = window.__g; for (let t = 0; t < 1.2 && g.stations.info().phase === 'idle'; t += .05) g.stations.tick(.05); });
+  must(await waitFor(page, () => window.__g.stations.current === 'yaga' && !document.querySelector('#stationStub').hidden, null, 4000),
+    'постояли в круге 2 с → открылась заглушка');
+  must(/метле/.test(await page.textContent('#stubTxt')), 'на заглушке «Скоро тут будет полёт на метле!»');
+  await page.waitForTimeout(500);
+  await shot(page, 'station-stub.png', 'заглушка режима');
+  await page.click('#stubBack');
+  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#stationStub').hidden, null, 3000),
+    '«Назад» вернул на остров');
+  const back = await page.evaluate(() => {
+    const g = window.__g, s = g.stations.list[0], c = g.car, d = Math.hypot(c.x - s.x, c.z - s.z);
+    const dot = (Math.sin(c.h) * (c.x - s.x) + Math.cos(c.h) * (c.z - s.z)) / d;
+    return { d, r: s.r, dot, running: !document.body.classList.contains('menu') };
+  });
+  must(back.d > back.r && back.d < back.r + 6, 'машина рядом с кругом, вне его', `${back.d.toFixed(1)} м от центра, радиус ${back.r}`);
+  must(back.dot > .9, 'машина стоит мордой от круга', `cos = ${back.dot.toFixed(2)}`);
+  must(await page.evaluate(() => { const g = window.__g; for (let t = 0; t < 3; t += .05) g.stations.tick(.05); return g.stations.info().phase === 'idle'; }),
+    'стоя рядом 3 с, режим сам не запускается снова');
+  await shot(page, 'station-back.png', 'после «Назад»');
+  // «Найди букву» has no stations even with ?dev.
+  await page.click('#menuBtn');
+  await page.click('[data-mode="find"]');
+  await page.click('#go');
+  await page.waitForTimeout(300);
+  must(await page.evaluate(() => window.__g.stations.list.every(s => !s.visible)), 'в «Найди букву» круга нет и с ?dev');
+  await page.click('#menuBtn');
+  await page.click('[data-mode="free"]');
 
   await page.waitForTimeout(1400);
 } catch (e) {
