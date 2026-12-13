@@ -65,9 +65,10 @@ function tale(THREE){
   const HEAD_R=.44;
   const SKIN=0xf6c7a2,JACK=0xe5483c,PANTS=0x3d6fc0,BOOT=0x7a4a2a,HAT=0xf5a623,BRIM=0xd9392f,STICK=0x9a6233,STRAW=0xe0b456;
   const broom=new THREE.Group();pose.add(broom);
-  limb(V(0,0,-1.6),V(0,0,1.25),.075,STICK,broom);
-  const brush=mesh(new THREE.ConeGeometry(.34,.95,12),STRAW,0,0,1.68,broom);brush.rotation.x=-Math.PI/2;
-  limb(V(0,0,1.16),V(0,0,1.3),.15,0xb8342b,broom);
+  // a short broom with a small brush tucked behind the rider: seen from behind it stays clear of the bottom edge
+  limb(V(0,0,-1.5),V(0,0,.78),.075,STICK,broom);
+  const brush=mesh(new THREE.ConeGeometry(.27,.72,12),STRAW,0,0,1.06,broom);brush.rotation.x=-Math.PI/2;
+  limb(V(0,0,.72),V(0,0,.84),.12,0xb8342b,broom);
   /* a round little body, short legs, round boots */
   const body=ball(.34,JACK,0,.52,0,pose,14,10);body.scale.set(1,1.15,.95);body.rotation.x=-.2;
   for(const s of [-1,1]){

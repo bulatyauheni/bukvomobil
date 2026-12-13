@@ -108,19 +108,23 @@ export const RUNNER_THEMES={
   /* V1: the fairy-tale sky — warm light, golden haze, fluffy clouds, fields and a river far below,
      a toon kid with a scarf, gold stars with a dark outline, a mischievous Baba Yaga chasing in flee. */
   skyTale:{
-    bgTop:'#4f8fd8',bgBottom:'#eadcc4',
-    fog:{color:0xeadcc4,near:45,far:110},
-    track:{y:-.5,color:0xfffaf0,opacity:.2,mark:0xffd24a,markOpacity:.7},
+    bgTop:'#4f8fd8',bgBottom:'#cfc0a2',
+    fog:{color:0xcfc0a2,near:45,far:110},
+    // the lanes: three glowing ribbons of soft cloud (the painted 'trail'), flowing with the rows; glow > 1 shines under bloom
+    track:{y:-.5,color:0xffffff,opacity:.85,mark:0xffd24a,markOpacity:.75,tex:'trail',tile:16,width:2.3,glow:[1.07,1.03,.9]},
     light:{sky:0xfff1dc,ground:0x8fa3c8,hemi:.5,sun:0xffe2b4,sunI:.72,sunPos:[5,12,8]},
     hero:'tale',gold:true,
     // only what is brighter than the threshold glows: the sun, gold, lightning; clouds stay just under it
-    bloom:{strength:.5,radius:.4,threshold:.9},
-    layers:{dir:'assets/runner/skyTale/',haze:0xeadcc4,list:[
+    // HDR (WebGL2): only colours above white glow (hdrThreshold); without float buffers the old threshold on the clamped picture
+    bloom:{strength:.4,radius:.3,threshold:.93,hdrThreshold:1},
+    layers:{dir:'assets/runner/skyTale/',haze:0xcfc0a2,list:[
       {name:'sky',kind:'background'},
-      {name:'ground',kind:'floor',y:-120,z:-110,size:[1500,420],tile:[300,600],speed:.12,haze:[80,460],alpha:false,order:-4},
-      {name:'horizon',kind:'wall',z:-320,y:[-170,35],w:1600,tile:800,speed:.004,order:-3},
-      {name:'clouds-far',kind:'floor',y:-32,z:-110,size:[700,420],tile:[180,180],speed:.3,haze:[90,300],clear:true,order:-2},
-      {name:'clouds-near',kind:'floor',y:-15,z:-90,size:[500,380],tile:[120,120],speed:.6,haze:[60,230],clear:true,order:-1},
+      // the ground reaches far towards the horizon; the haze never hides it fully (hazeMax), so no blank band
+      {name:'ground',kind:'floor',y:-120,z:-700,size:[5000,1600],tile:[420,840],speed:.12,haze:[100,1450],hazeMax:.85,alpha:false,order:-4},
+      // the horizon bank sits low and see-through, so no white wall stands in the middle of the screen
+      {name:'horizon',kind:'wall',z:-1480,y:[-1000,-60],w:7400,tile:3700,speed:.001,opacity:.85,order:-3},
+      {name:'clouds-far',kind:'floor',y:-32,z:-110,size:[700,420],tile:[180,180],speed:.3,haze:[90,300],clear:true,opacity:.75,order:-2},
+      {name:'clouds-near',kind:'floor',y:-15,z:-90,size:[500,380],tile:[120,120],speed:.6,haze:[60,230],clear:true,opacity:.8,order:-1},
     ]},
     views:{...VIEWS,flee:{...VIEWS.flee,chaser:{make:makeYaga,at:[0,-1,-100]}}},
     scenery:{

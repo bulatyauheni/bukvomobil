@@ -513,6 +513,27 @@ try {
     must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}${tag} (узкий экран): Esc вернул на остров`);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  // V1: skyTale at «Красиво» (with bloom), every view: the lane ribbons stand out from the ground beside the track,
+  // a star on its way from the chaser to the rider stays readable (its dark outline or its gold against what is
+  // behind it), and seen from behind the broom keeps off the bottom edge. Contrast is the WCAG luminance ratio
+  // read from the drawn frame.
+  await page.click('#menuBtn'); await page.click('[data-gfx="1"]'); await page.click('#go');
+  for (const view of ['behind', 'flee', 'charge']) {
+    await page.evaluate(v => { window.__g.runView = v; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); }, view);
+    must(await waitFor(page, () => window.__g.runner.active, null, 15000), `${view} [skyTale, «Красиво»]: полёт начался`);
+    await waitFor(page, () => window.__g.runner.bloom.on, null, 15000);
+    const k = await page.evaluate(() => { const r = window.__g.runner; r.tick(1); return { lanes: r.laneContrast(), star: r.starContrast(8), box: r.riderBox(), bloom: r.bloom }; });
+    check(k.lanes.min >= 1.35, `${view} [skyTale]: три ленты полос видны на фоне (контраст ≥ 1,35)`,
+      `по полосам ${k.lanes.lanes.map(l => l.med).join(' / ')}, bloom ${k.bloom.on ? 'вкл' : 'выкл'}${k.bloom.hdr ? ' (HDR)' : ''}`);
+    const path = k.star.samples.map(x => `${-x.s}м:${x.ratio}`).join(' ');
+    if (view === 'flee') check(k.star.min >= 3, 'flee [skyTale]: звезда на пути от Бабы-Яги к герою контрастна (≥ 3)', path);
+    else console.log(`  · ${view} [skyTale]: контраст звезды на пути ${path}`);
+    if (view === 'behind') check(k.box.y0 > -.65, 'behind [skyTale]: метла не у нижнего края кадра', `низ героя на ${k.box.y0}`);
+    await page.waitForTimeout(500);
+    await shot(page, `runner-skyTale-${view}-nice.png`, `skyTale «Красиво»: ${view}`);
+    await page.keyboard.press('Escape');
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view} [skyTale, «Красиво»]: Esc вернул на остров`);
+  }
   // V1: bloom (glow) in skyTale — on at «Красиво», off at «Быстро»; sky never uses it
   for (const [gfx, want] of [['1', true], ['0', false]]) {
     await page.click('#menuBtn'); await page.click(`[data-gfx="${gfx}"]`); await page.click('#go');

@@ -17,7 +17,7 @@
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
 import {HEROES} from './runner-hero.js?v=dev';
 import {goldMat} from './runner-toon.js?v=dev';
-import {createBackdrop,loadOverrides,artSource} from './runner-backdrop.js?v=dev';
+import {createBackdrop,loadOverrides,artSource,artTexture} from './runner-backdrop.js?v=dev';
 
 /* Every gameplay number in one place. Distances are metres along a row's path. Speed and row gap may be
    overridden by a view (see VIEWS in runner-themes.js). */
@@ -50,16 +50,17 @@ function makeKinds(THREE){
   starGeo.center();
   const starMat=new THREE.MeshLambertMaterial({color:0xffcc2a,emissive:0x8a5a00});
   // V1: a dark outline (inverted hull), shown with gold themes so stars read on white clouds
-  const olMat=new THREE.MeshBasicMaterial({color:0x5a2e08,side:THREE.BackSide});
-  const all=[];
+  const olMat=new THREE.MeshBasicMaterial({color:0x3a1d05,side:THREE.BackSide});
+  const all=[];let gold=false;
+  const look=m=>{m.material=gold?goldMat(THREE):starMat;m.children[0].visible=gold};
   return {
-    /* gold: true — toon gold with an outline (skyTale), false — the F1 star */
-    style(gold){for(const m of all){m.material=gold?goldMat(THREE):starMat;m.children[0].visible=gold}},
+    /* gold: true — toon gold with an outline (skyTale), false — the F1 star; stars made later get it too */
+    style(g){gold=g;all.forEach(look)},
     star:{
       make:()=>{
         const m=new THREE.Mesh(starGeo,starMat),o=new THREE.Mesh(starGeo,olMat);
-        o.scale.set(1.14,1.14,1.6);o.visible=false;o.raycast=()=>{};o.userData.outline=true;o.name='outline';m.add(o);
-        all.push(m);return m;
+        o.scale.set(1.2,1.2,1.7);o.visible=false;o.raycast=()=>{};o.userData.outline=true;o.name='outline';m.add(o);
+        all.push(m);look(m);return m;
       },
       spin:2.4,
       onHit:R=>{R.stars++;R.sfx('star');R.feel('joy')},
@@ -109,7 +110,7 @@ export function createRunner(ctx){
   function build(){
     built=true;
     scene=new THREE.Scene();
-    cam=new THREE.PerspectiveCamera(58,1,.1,400);
+    cam=new THREE.PerspectiveCamera(58,1,.1,2000);   // V1: the skyTale ground reaches the horizon
     KINDS=makeKinds(THREE);
     // the track (lane strips and row marks); colours and height come from the theme, length from the view
     const tm=o=>new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,...o});
@@ -155,6 +156,11 @@ export function createRunner(ctx){
     const K=theme.track;trackOn=!!K;
     strips.forEach(m=>{m.visible=trackOn});
     if(K){stripMat.color.setHex(K.color);stripMat.opacity=K.opacity;markMat.color.setHex(K.mark);markMat.opacity=K.markOpacity;trackY=K.y;strips.forEach(m=>{m.position.y=K.y})}
+    // V1: a lane may be a painted ribbon (a soft cloud trail) that flows with the rows; glow > 1 makes it shine under HDR bloom
+    const tex=K&&K.tex?artTexture(THREE,K.tex):null;
+    if(stripMat.map!==tex){stripMat.map=tex;stripMat.needsUpdate=true}
+    if(K&&K.glow)stripMat.color.setRGB(...K.glow);
+    strips.forEach(m=>{m.scale.x=K&&K.width?K.width/(C.laneW*.8):1});
   }
 
   /* ---------- view (camera preset) ---------- */
@@ -179,6 +185,7 @@ export function createRunner(ctx){
     // the strips cover the path from the spawn line to the tail
     const len=spawnMax()+V.tail;
     strips.forEach(m=>{m.scale.y=len;m.position.z=Z((V.tail-spawnMax())/2)});
+    if(stripMat.map)stripMat.map.repeat.set(1,len/theme.track.tile);
   }
   const spawnMax=()=>V.from==='bottom'?Math.max(spawn,30):spawn;
   const half=(C.lanes-1)/2,laneX=l=>l*C.laneW;
@@ -399,6 +406,7 @@ export function createRunner(ctx){
       else if(V.world<0&&o.position.z<far-20){S.place(o,rnd,near-rnd()*10);keepClear(o)}
     }
     if(backdrop)backdrop.update(ds*V.world);
+    if(stripMat.map){const o=stripMat.map.offset;o.y=(o.y+flow*ds/theme.track.tile)%1}
     if(chaser){chaser.position.y=V.chaser.at[1]+Math.sin(dist*.05)*.6;chaser.position.x=V.chaser.at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
     barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
@@ -407,7 +415,7 @@ export function createRunner(ctx){
   /* V1: bloom on the Nice and Super levels (gfx ≥ 1) for themes that ask for it; the scripts load on first use
      and until then the frame is drawn without it. On WebGL2 the composer draws into a multisampled target,
      so the picture keeps its antialiasing. */
-  let bloomLoad=null,composers={},composer=null,bloomPass=null,renderPass=null,bloomOn=false;
+  let bloomLoad=null,composers={},composer=null,bloomPass=null,renderPass=null,bloomOn=false,hdrOn=false;
   function loadBloom(){
     if(bloomLoad)return bloomLoad;
     const one=f=>new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='vendor/three-examples/'+f+'.js?v=dev';sc.onload=ok;sc.onerror=()=>no(new Error(f));document.head.appendChild(sc)});
@@ -415,13 +423,18 @@ export function createRunner(ctx){
   }
   function bloomFrame(c){
     if(!THREE.UnrealBloomPass){loadBloom();return false}
-    // Super: a multisampled target keeps the antialiasing; Nice: a plain one (≈ 25% cheaper, edges a bit rougher)
+    // Super: a multisampled target keeps the antialiasing; Nice: a plain one (≈ 25% cheaper, edges a bit rougher).
+    // HDR (WebGL2 with float colour buffers): the scene renders into half floats, so only what is brighter than
+    // white (glowing lanes, gold, lightning: colours above 1) passes the threshold 1 — clouds and haze never glow.
     const ms=ctx.gfx>=2&&renderer.capabilities.isWebGL2&&!!THREE.WebGLMultisampleRenderTarget;
     const pr=renderer.getPixelRatio();renderer.getSize(size);
     let C2=composers[ms];
     if(!C2){
-      let rt;
-      if(ms){rt=new THREE.WebGLMultisampleRenderTarget(size.x*pr,size.y*pr,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat});rt.samples=4}
+      const gl=renderer.getContext(),hdr=renderer.capabilities.isWebGL2&&!!gl.getExtension('EXT_color_buffer_float');
+      const P={minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,format:THREE.RGBAFormat,type:hdr?THREE.HalfFloatType:THREE.UnsignedByteType};
+      const rt=ms?new THREE.WebGLMultisampleRenderTarget(size.x*pr,size.y*pr,P):new THREE.WebGLRenderTarget(size.x*pr,size.y*pr,P);
+      if(ms)rt.samples=4;
+      hdrOn=hdr;
       const cp=new THREE.EffectComposer(renderer,rt),rp=new THREE.RenderPass(scene,c),bp=new THREE.UnrealBloomPass(new THREE.Vector2(size.x,size.y),1,0,1);
       cp.addPass(rp);cp.addPass(bp);
       C2=composers[ms]={cp,rp,bp,key:''};
@@ -429,7 +442,7 @@ export function createRunner(ctx){
     composer=C2.cp;renderPass=C2.rp;bloomPass=C2.bp;
     const key=size.x+'x'+size.y+'@'+pr;
     if(key!==C2.key){C2.key=key;composer.setPixelRatio(pr);composer.setSize(size.x,size.y)}
-    const B=theme.bloom;bloomPass.strength=B.strength;bloomPass.radius=B.radius;bloomPass.threshold=B.threshold;
+    const B=theme.bloom;bloomPass.strength=B.strength;bloomPass.radius=B.radius;bloomPass.threshold=hdrOn?B.hdrThreshold||1:B.threshold;
     renderPass.camera=c;composer.render();
     return true;
   }
@@ -556,6 +569,65 @@ export function createRunner(ctx){
     const r=v=>+v.toFixed(2);
     return {clear:r(((hidden??0)-first)/speed),hiddenAt:r(-(hidden??0)/speed),lead:r(-first/speed)};
   }
+  /* V1: contrast on the rendered frame (WCAG ratio of relative luminances). The frame is drawn and read back at
+     once, before the browser clears it. */
+  function frame(){
+    render();
+    const gl=renderer.getContext(),W=gl.drawingBufferWidth,H=gl.drawingBufferHeight,d=new Uint8Array(W*H*4);
+    gl.readPixels(0,0,W,H,gl.RGBA,gl.UNSIGNED_BYTE,d);
+    const lin=c=>(c/=255)<=.04045?c/12.92:((c+.055)/1.055)**2.4;
+    const L=(x,y)=>{x=Math.max(0,Math.min(W-1,Math.round(x)));y=Math.max(0,Math.min(H-1,Math.round(y)));const i=(y*W+x)*4;return .2126*lin(d[i])+.7152*lin(d[i+1])+.0722*lin(d[i+2])};
+    const px=(x,y,z)=>{_p.set(x,y,z).project(cam);return {x:(_p.x+1)/2*W,y:(_p.y+1)/2*H,on:Math.abs(_p.x)<1&&Math.abs(_p.y)<1&&_p.z<1}};
+    return {W,H,L,px};
+  }
+  const ratio=(a,b)=>(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+  const avg=(F,p,r)=>{let s=0,n=0;for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){s+=F.L(p.x+i,p.y+j);n++}return s/n};
+  const med=a=>{const b=[...a].sort((x,y)=>x-y);return b[b.length>>1]};
+  /* each lane ribbon against the ground beside the track, at a few depths ahead of the rider:
+     returns the worst lane's median ratio, and every sample */
+  function laneContrast(){
+    // only the ribbons and what lies around them: the rider and the row objects are hidden for the shot
+    const hide=[rider];rows.forEach(r=>r.slots.forEach(s=>{if(s.mesh&&s.mesh.visible)hide.push(s.mesh)}));
+    hide.forEach(o=>{o.visible=false});
+    scene.updateMatrixWorld();setupCam();
+    const F=frame(),out=[],side=C.laneW*(half+.5)+3;
+    hide.forEach(o=>{o.visible=true});
+    for(let l=-half;l<=half;l++){
+      const rs=[];
+      for(const s of [-10,-15,-20]){
+        const z=Z(s),c=F.px(laneX(l),trackY,z),a=F.px(-side,trackY,z),b=F.px(side,trackY,z);
+        if(!c.on)continue;
+        const bg=[a,b].filter(p=>p.on).map(p=>avg(F,p,2));if(!bg.length)continue;
+        rs.push(+ratio(avg(F,c,2),bg.reduce((x,y)=>x+y)/bg.length).toFixed(2));
+      }
+      out.push({lane:l,ratios:rs,med:rs.length?med(rs):0});
+    }
+    return {min:Math.min(...out.map(o=>o.med)),lanes:out};
+  }
+  /* a star in the middle lane on its way from where rows appear to the rider (the rider is moved aside, so
+     only the background is behind it): the darkest pixel inside the star (its outline) against the ring of
+     background around it. Returns the worst ratio and every sample with the star's radius in pixels. */
+  function starContrast(n=8){
+    scene.updateMatrixWorld();setupCam();
+    const r=rows[0],keep=r.s,slot=r.slots[(C.lanes-1)/2],kx=rider.visible;rider.visible=false;
+    const was=r.slots.map(s=>s.kind);r.slots.forEach(s=>setSlot(s,null));setSlot(slot,'star');
+    const from=-spawn+(V.grow||0),to=-4,out=[];
+    for(let i=0;i<n;i++){
+      r.s=from+(to-from)*i/(n-1);
+      const z=Z(r.s),m=slot.mesh;
+      m.scale.setScalar(1);m.position.set(laneX(slot.lane),C.objY,z);m.rotation.y=0;
+      scene.updateMatrixWorld();
+      const F=frame(),c=F.px(laneX(slot.lane),C.objY,z),e=F.px(laneX(slot.lane)+.72,C.objY,z),rad=Math.max(1,Math.hypot(e.x-c.x,e.y-c.y));
+      if(!c.on)continue;
+      // the star reads if its dark outline or its gold body stands out: the better of the two against the background
+      let lo=1,hi=0;for(let a=0;a<24;a++)for(const f of [0,.3,.6,.85]){const v=F.L(c.x+Math.cos(a/24*6.283)*rad*f,c.y+Math.sin(a/24*6.283)*rad*f);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+      const ring=[];for(let a=0;a<24;a++)ring.push(F.L(c.x+Math.cos(a/24*6.283)*rad*1.9,c.y+Math.sin(a/24*6.283)*rad*1.9));
+      const bg=med(ring);
+      out.push({s:+r.s.toFixed(1),px:+rad.toFixed(1),ratio:+Math.max(ratio(lo,bg),ratio(hi,bg)).toFixed(2)});
+    }
+    r.s=keep;r.slots.forEach((s,i)=>setSlot(s,was[i]));rider.visible=kx;update(0);
+    return {min:out.length?Math.min(...out.map(o=>o.ratio)):0,samples:out};
+  }
   function rowStats(n){
     const keep=lastLane;let st=0,two=0,empty=0;
     for(let i=0;i<n;i++){const k=rollRow().length;st+=k;if(k===2)two++;if(!k)empty++}
@@ -581,7 +653,7 @@ export function createRunner(ctx){
       lead:leadTime,cfg:C,tick:dt=>update(dt),move,faceVisible,riderBox,cloudHits,rowStats,
       // V1
       get theme(){return themeId},occlusion,
-      get bloom(){return {wanted:bloomWanted,on:bloomOn,loaded:!!THREE.UnrealBloomPass}},
+      get bloom(){return {wanted:bloomWanted,on:bloomOn,loaded:!!THREE.UnrealBloomPass,hdr:hdrOn}},laneContrast,starContrast,
       layers:()=>backdrop?Object.fromEntries(backdrop.items.map(it=>[it.l.name,artSource()[it.l.name]])):null,
       art:artSource,
       closeup:k=>{closeup=k||null},

@@ -119,7 +119,7 @@ export function makeYaga(THREE){
   const sm=[0x5b6185,0x4a4f70,0x666c90].map(c=>new THREE.SpriteMaterial({map:puff(THREE),color:c,fog,transparent:true,depthWrite:false}));
   [[0,1.5,0,13],[-6,0,.6,10],[6.2,.3,.4,10.5],[-3,4,-.5,9],[3.4,4.2,-.8,9.5],[-10,-1.2,1,7],[10.2,-1,1,7.4],[0,-1.2,1.5,9]]
     .forEach(([x,y,z,w],i)=>{const sp=new THREE.Sprite(sm[i%3]);sp.position.set(x,y,z);sp.scale.set(w,w*.62,1);cloud.add(sp)});
-  const boltMat=new THREE.MeshBasicMaterial({color:0xfff2a0,fog,side:THREE.DoubleSide});
+  const boltMat=new THREE.MeshBasicMaterial({fog,side:THREE.DoubleSide});boltMat.color.setRGB(2.2,2.1,1.3);   // above white: glows under HDR bloom
   const bolts=[];
   for(const [x,s] of [[-5.5,1],[5.2,-1],[.8,1]]){
     // a flat zigzag ribbon hanging from the cloud
@@ -171,7 +171,7 @@ export function makeYaga(THREE){
   limb(V(0,.4,0),V(-.4,-3.4,-1.4),.1,M(0x8a5a2b),broom);
   const straw=mesh(new THREE.ConeGeometry(.6,1.6,10),M(0xdcae52),-.5,-3.9,-1.6,broom);straw.rotation.x=-.35;
   addOutlines(root,{t:.07,color:0x2a1d1a,fog});
-  root.scale.setScalar(1.9);
+  root.scale.setScalar(2.85);   // big enough on the horizon for her grimace to read
 
   let flash=2.5,boltOn=0,hopT=0;
   root.userData.update=(dt,t)=>{

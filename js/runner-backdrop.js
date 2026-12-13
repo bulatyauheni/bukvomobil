@@ -48,18 +48,18 @@ export function loadOverrides(THREE,dir){
    fills the lower screen once instead of once per layer (on the Fast level this keeps skyTale as cheap as sky). */
 const VS=`varying vec3 vW;varying vec2 vUv;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vUv=uv;gl_Position=projectionMatrix*viewMatrix*w;}`;
-const WALL_FS=`uniform sampler2D map;uniform vec2 rep;uniform vec2 off;uniform vec3 haze;uniform vec2 hz;varying vec3 vW;varying vec2 vUv;
-void main(){vec4 c=texture2D(map,vUv*rep+off);float h=smoothstep(hz.x,hz.y,distance(vW,cameraPosition));gl_FragColor=vec4(mix(c.rgb,haze,h),c.a);}`;
+const WALL_FS=`uniform sampler2D map;uniform vec2 rep;uniform vec2 off;uniform vec3 haze;uniform vec2 hz;uniform float op;varying vec3 vW;varying vec2 vUv;
+void main(){vec4 c=texture2D(map,vUv*rep+off);float h=smoothstep(hz.x,hz.y,distance(vW,cameraPosition));gl_FragColor=vec4(mix(c.rgb,haze,h),c.a*op);}`;
 // world xz → texture uv of a floor: one tile every `tile` metres, v grows towards −z (the way the rows come from)
 function floorFS(n){
   let u='uniform vec3 haze;',body='';
   for(let k=0;k<=n;k++){
-    u+=`uniform sampler2D map${k};uniform vec2 tile${k};uniform vec2 off${k};uniform vec2 hz${k};uniform float y${k};uniform float clear${k};uniform vec2 half${k};uniform vec2 mid${k};`;
+    u+=`uniform sampler2D map${k};uniform vec2 tile${k};uniform vec2 off${k};uniform vec2 hz${k};uniform float y${k};uniform float clear${k};uniform vec2 half${k};uniform vec2 mid${k};uniform float op${k};uniform float hm${k};`;
     const at=k?`vec3 p=cameraPosition+d*((y${k}-cameraPosition.y)/d.y);`:'vec3 p=vW;';
     body+=`{${at}vec4 t=texture2D(map${k},vec2(p.x/tile${k}.x,-p.z/tile${k}.y)+off${k});
-float a=${k?'t.a':'1.'};`+(k?`if(clear${k}>0.)a*=smoothstep(clear${k},clear${k}+6.,abs(p.x));
+float a=${k?`t.a*op${k}`:'1.'};`+(k?`if(clear${k}>0.)a*=smoothstep(clear${k},clear${k}+6.,abs(p.x));
 a*=step(abs(p.x),half${k}.x)*step(abs(p.z-mid${k}.y),half${k}.y);`:'')+`
-c=mix(c,mix(t.rgb,haze,smoothstep(hz${k}.x,hz${k}.y,distance(p,cameraPosition))),a);}
+c=mix(c,mix(t.rgb,haze,hm${k}*smoothstep(hz${k}.x,hz${k}.y,distance(p,cameraPosition))),a);}
 `;
   }
   return u+`varying vec3 vW;varying vec2 vUv;
@@ -76,7 +76,7 @@ export function createBackdrop(THREE,scene,L){
     const tex=artTexture(THREE,l.name);
     if(l.kind==='background'){items.push({l,tex});continue}
     if(l.kind==='wall'){
-      const u={map:{value:tex},rep:{value:new THREE.Vector2(l.w/(l.tile||l.w),1)},off:{value:new THREE.Vector2()},haze:{value:haze},hz:{value:new THREE.Vector2(...(l.haze||[1e5,1e6]))}};
+      const u={map:{value:tex},rep:{value:new THREE.Vector2(l.w/(l.tile||l.w),1)},off:{value:new THREE.Vector2()},haze:{value:haze},hz:{value:new THREE.Vector2(...(l.haze||[1e5,1e6]))},op:{value:l.opacity??1}};
       const m=new THREE.Mesh(new THREE.PlaneGeometry(l.w,l.y[1]-l.y[0]),new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:WALL_FS,transparent:true,depthWrite:false,fog:false}));
       m.position.set(0,(l.y[0]+l.y[1])/2,l.z);
       m.name='layer:'+l.name;m.raycast=()=>{};m.renderOrder=l.order||-1;m.frustumCulled=false;
@@ -90,7 +90,7 @@ export function createBackdrop(THREE,scene,L){
       const it=items.find(i=>i.l===l);
       Object.assign(u,{['map'+k]:{value:it.tex},['tile'+k]:{value:new THREE.Vector2(...l.tile)},['off'+k]:{value:it.off},
         ['hz'+k]:{value:new THREE.Vector2(...(l.haze||[1e5,1e6]))},['y'+k]:{value:l.y},['clear'+k]:it.clear,
-        ['half'+k]:{value:new THREE.Vector2(l.size[0]/2,l.size[1]/2)},['mid'+k]:{value:new THREE.Vector2(0,l.z||0)}});
+        ['half'+k]:{value:new THREE.Vector2(l.size[0]/2,l.size[1]/2)},['mid'+k]:{value:new THREE.Vector2(0,l.z||0)},['op'+k]:{value:l.opacity??1},['hm'+k]:{value:l.hazeMax??1}});
     });
     const m=new THREE.Mesh(new THREE.PlaneGeometry(base.size[0],base.size[1]),new THREE.ShaderMaterial({uniforms:u,vertexShader:VS,fragmentShader:floorFS(over.length),fog:false}));
     m.rotation.x=-Math.PI/2;m.position.set(0,base.y,base.z||0);
@@ -150,7 +150,7 @@ function soft(g,px,draw){
 PAINT.sky=()=>{
   const [c,g]=canvas(512,1024);
   const gr=g.createLinearGradient(0,0,0,1024);
-  gr.addColorStop(0,'#4f8fd8');gr.addColorStop(.3,'#86b9ea');gr.addColorStop(.55,'#d3e0ea');gr.addColorStop(.68,'#efdcbd');gr.addColorStop(1,'#eadcc4');
+  gr.addColorStop(0,'#4f8fd8');gr.addColorStop(.3,'#86b9ea');gr.addColorStop(.55,'#d3e0ea');gr.addColorStop(.68,'#e3d2b2');gr.addColorStop(1,'#cfc0a2');
   g.fillStyle=gr;g.fillRect(0,0,512,1024);
   const R=rng(3);
   // faint high streaks
@@ -253,10 +253,31 @@ PAINT.horizon=()=>{
   const W=2048,H=512,[c,g]=canvas(W,H),R=rng(9);
   const base=H*.62;
   soft(g,2,t=>{for(let i=0;i<22;i++){const x=i/22*W+R()*60,w=200+R()*220,seed=R()*1e6|0;wrap(W,H,(dx)=>{if(x+dx>-w&&x+dx<W+w)cloudHeap(t,x+dx,base+20,w,rng(seed),{warm:1.2,shade:.6})},true,false)}});
-  const gr=g.createLinearGradient(0,base-40,0,H);gr.addColorStop(0,'rgba(234,220,196,0)');gr.addColorStop(.35,'rgba(234,220,196,.9)');gr.addColorStop(1,'rgba(234,220,196,1)');
+  const gr=g.createLinearGradient(0,base-40,0,H);gr.addColorStop(0,'rgba(207,192,162,0)');gr.addColorStop(.35,'rgba(207,192,162,.9)');gr.addColorStop(1,'rgba(207,192,162,1)');
   g.fillStyle=gr;g.fillRect(0,base-40,W,H);
   return c;
 };
 PAINT.horizon.wrap='x';
+
+/* a lane ribbon: a soft cloud trail along the lane — bright warm core, fluffy edges; tiles along its length */
+PAINT.trail=()=>{
+  const W=128,H=512,[c,g]=canvas(W,H),R=rng(17);
+  soft(g,2,t=>{
+    // the core: a soft band across the width
+    const gr=t.createLinearGradient(0,0,W,0);
+    gr.addColorStop(0,'rgba(255,246,222,0)');gr.addColorStop(.22,'rgba(255,246,222,.55)');gr.addColorStop(.5,'rgba(255,252,240,.95)');gr.addColorStop(.78,'rgba(255,246,222,.55)');gr.addColorStop(1,'rgba(255,246,222,0)');
+    t.fillStyle=gr;t.fillRect(0,0,W,H);
+    // puffs along both edges and a few inside, wrapped along the length so it tiles
+    for(let i=0;i<46;i++){
+      const y=R()*H,edge=R()<.8,x=edge?(R()<.5?W*.2:W*.8)+(R()-.5)*W*.14:W*(.35+R()*.3),r=W*(.09+R()*.1);
+      for(const dy of [-H,0,H]){const q=t.createRadialGradient(x,y+dy,0,x,y+dy,r);q.addColorStop(0,'rgba(255,250,236,.7)');q.addColorStop(1,'rgba(255,250,236,0)');t.fillStyle=q;t.beginPath();t.arc(x,y+dy,r,0,7);t.fill()}
+    }
+  });
+  // a faint golden thread down the middle
+  const th=g.createLinearGradient(W*.44,0,W*.56,0);th.addColorStop(0,'rgba(255,214,120,0)');th.addColorStop(.5,'rgba(255,214,120,.55)');th.addColorStop(1,'rgba(255,214,120,0)');
+  g.fillStyle=th;g.fillRect(W*.44,0,W*.12,H);
+  return c;
+};
+PAINT.trail.wrap=true;
 
 export const LAYER_NAMES=Object.keys(PAINT);
