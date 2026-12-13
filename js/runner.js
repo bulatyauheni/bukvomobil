@@ -195,7 +195,8 @@ export function createRunner(ctx){
     cam.position.set(c.pos[0]+cx,c.pos[1],c.pos[2]);cam.lookAt(c.look[0]+cx,c.look[1],c.look[2]);
     // all three lanes must fit across at the rider: widen the vertical fov on narrow (portrait) screens
     const d=Math.hypot(c.pos[0],c.pos[1]-1.6,c.pos[2]);
-    const needH=Math.atan((C.laneW*(half+.5)*(1+c.follow)+.8)/d);
+    // fit: half-width (m) that must be on screen at the rider's depth; by default the lane edges plus the camera's follow shift
+    const needH=Math.atan((c.fit||C.laneW*(half+.5)*(1+c.follow)+.8)/d);
     const fov=Math.max(c.fov,2*Math.atan(Math.tan(needH)/a)*180/Math.PI);
     if(cam.aspect!==a||cam.fov!==fov){cam.aspect=a;cam.fov=fov;cam.updateProjectionMatrix()}
     cam.updateMatrixWorld();
@@ -303,6 +304,7 @@ export function createRunner(ctx){
     face.setBase('neutral',true);
     nEl.textContent='0';barEl.style.width='100%';
     lBtn.setAttribute('aria-label',T.run_left);rBtn.setAttribute('aria-label',T.run_right);nextBtn.textContent=T.run_next;
+    el.dataset.cam=viewId;          // the HUD may place things per view (index.html CSS)
     endEl.hidden=true;el.hidden=false;document.body.classList.add('flying');
     phase='fly';
     update(0);
@@ -345,10 +347,11 @@ export function createRunner(ctx){
     rider.position.x=x;rider.position.y=1+Math.sin(dist*.35*16/speed)*.1+hop;
     const clamp=(v,m)=>Math.max(-m,Math.min(m,v)),k=Math.min(1,dt*14),f=V.faces==='camera'?-1:1;
     bankZ+=(clamp(-vx*.02,.3)-bankZ)*k;bankY+=(clamp(-vx*.008,.14)-bankY)*k;   // bank into the turn (mirrored when facing us)
-    /* a glance over the shoulder now and then (only where the view asks for it) */
+    /* a glance over the shoulder now and then (only where the view asks for it); off the middle lane it turns
+       towards the camera's side, so the face never turns edge-on */
     let gl=0;
     if(V.glance){
-      if(glanceA<0){if((glanceT-=dt)<=0){glanceA=0;glanceDir=rnd()<.5?-1:1}}
+      if(glanceA<0){if((glanceT-=dt)<=0){glanceA=0;glanceDir=Math.abs(x)>.5?-Math.sign(x):rnd()<.5?-1:1}}
       else{glanceA+=dt;const p=glanceA/V.glance.dur;if(p>=1){glanceA=-1;glanceT=rndIn(V.glance.every)}else gl=glanceDir*V.glance.yaw*Math.sin(Math.PI*p)}
     }
     pose.rotation.set(0,(f<0?Math.PI:0)+f*bankY+gl*.15,f*bankZ);
@@ -447,10 +450,18 @@ export function createRunner(ctx){
   /* the rider on screen: ndc box of rider + broom, and the face height in pixels */
   function riderBox(){
     scene.updateMatrixWorld();setupCam();
-    const b=new THREE.Box3().setFromObject(rider),o={x0:9,x1:-9,y0:9,y1:-9};
-    for(let i=0;i<8;i++){_p.set(i&1?b.max.x:b.min.x,i&2?b.max.y:b.min.y,i&4?b.max.z:b.min.z).project(cam);o.x0=Math.min(o.x0,_p.x);o.x1=Math.max(o.x1,_p.x);o.y0=Math.min(o.y0,_p.y);o.y1=Math.max(o.y1,_p.y)}
+    // every vertex of the rider projected: the real outline on screen (a world box would grow with the broom pointing at us)
+    const o={x0:9,x1:-9,y0:9,y1:-9};
+    rider.traverse(m=>{
+      if(!m.isMesh||!m.visible)return;
+      const P=m.geometry.attributes.position;
+      for(let i=0;i<P.count;i++){_p.fromBufferAttribute(P,i).applyMatrix4(m.matrixWorld).project(cam);o.x0=Math.min(o.x0,_p.x);o.x1=Math.max(o.x1,_p.x);o.y0=Math.min(o.y0,_p.y);o.y1=Math.max(o.y1,_p.y)}
+    });
     head.getWorldPosition(_p);const top=_p.clone().add(new THREE.Vector3(0,HEAD_R,0)).project(cam),bot=_p.clone().add(new THREE.Vector3(0,-HEAD_R,0)).project(cam);
     o.headY=_p.clone().project(cam).y;o.facePx=Math.abs(top.y-bot.y)/2*size.y;
+    // the rider's own height on screen, from the pompom to the boots, in % of the screen height
+    const hi=headPivot.localToWorld(new THREE.Vector3(0,.91,.02)).project(cam),lo=pose.localToWorld(new THREE.Vector3(.3,-.54,-.34)).project(cam);
+    o.heightPct=Math.abs(hi.y-lo.y)/2*100;
     for(const k in o)o[k]=+o[k].toFixed(3);
     return o;
   }

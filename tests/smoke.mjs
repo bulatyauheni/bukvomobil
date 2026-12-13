@@ -438,6 +438,7 @@ try {
     must(v0.view === view, `${view}: ракурс из меню применился`, v0.view);
     check(v0.lead >= 3, `${view}: от появления ряда до героя ≥ 3 с`, `${v0.lead.toFixed(2)} с при ${v0.speed} м/с`);
     if (view === 'flee') check(v0.box.headY < -1 / 3, 'flee: герой в нижней трети экрана', `голова на ${v0.box.headY}`);
+    if (view === 'flee') check(v0.box.heightPct > 20 && v0.box.heightPct < 30, 'flee: герой ≈ 25% высоты экрана', `${v0.box.heightPct}%, лицо ${v0.box.facePx} px`);
     if (view === 'charge') check(v0.box.headY > 1 / 3, 'charge: герой в верхней трети экрана', `голова на ${v0.box.headY}`);
     check(v0.box.y0 > -.85, `${view}: метла и ноги не упираются в нижний край`, `низ героя на ${v0.box.y0}`);
     await page.evaluate(() => window.__g.runner.tick(1.2));
@@ -471,6 +472,11 @@ try {
     await page.evaluate(() => window.__g.runner.tick(.6));
     check(await page.evaluate(() => window.__g.runner.emotion) === 'proud', `${view}: на итоге гордость`);
     await page.waitForTimeout(700);
+    if (view === 'charge') {
+      const e = await page.evaluate(() => { const b = window.__g.runner.riderBox(), p = document.querySelector('#runEnd .panel').getBoundingClientRect();
+        return { heroBottom: Math.round((1 - b.y0) / 2 * innerHeight), panelTop: Math.round(p.top) }; });
+      check(e.panelTop > e.heroBottom, 'charge: плашка итога ниже героя, гордость видна', JSON.stringify(e));
+    }
     await shot(page, `runner-${view}-end.png`, `итог: ракурс ${view}`);
     await page.click('#runNext');
     must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}: «Дальше» вернул на остров`);

@@ -110,6 +110,10 @@ body.flying .hud,body.flying #fire,body.flying #horn,body.flying #micBtn,body.fl
 #runEnd{position:absolute;inset:0;display:grid;place-items:center;padding:16px;background:rgba(20,50,74,.35);pointer-events:auto}
 #runEnd .panel{display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center;background:#fffdf6;border-radius:28px;padding:26px 40px;box-shadow:0 10px 0 rgba(20,50,74,.3)}
 #runEnd .big{font-size:96px;line-height:1}
+/* F1b: in 'charge' the rider is in the upper third — the result panel goes down so the proud face stays in sight */
+#runner[data-cam=charge] #runEnd{place-items:end center;background:rgba(20,50,74,.12)}
+#runner[data-cam=charge] #runEnd .panel{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:10px 22px;padding:16px 28px}
+#runner[data-cam=charge] #runEnd .big{font-size:56px}
 #runEndTxt{font-size:38px;font-weight:900;margin:0;color:var(--ink)}
 #runNext{background:var(--sun);color:var(--ink);font-size:28px;font-weight:900;padding:12px 40px;border-radius:22px;box-shadow:0 6px 0 rgba(0,0,0,.3)}
 @media(max-width:600px){#runPad button{width:80px;height:80px}#runEndTxt{font-size:26px}#runEnd .big{font-size:70px}}

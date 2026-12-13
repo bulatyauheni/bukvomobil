@@ -18,8 +18,9 @@
 //
 // A view (camera preset). The engine keeps one rule for all of them: a row has a distance s along its path
 // (s < 0 before the rider, 0 at the rider); lanes, rows, collecting and the result are the same in every view.
-//   cam      {pos:[x,y,z], look:[x,y,z], fov, follow} — the camera, rider at the origin; follow = share of
-//            the rider's sideways move the camera repeats. Every camera looks towards −z, so ← is −x on screen.
+//   cam      {pos:[x,y,z], look:[x,y,z], fov, follow, fit} — the camera, rider at the origin; follow = share of
+//            the rider's sideways move the camera repeats; fit (optional) = half-width in metres that must stay on
+//            screen at the rider's depth (narrow screens widen the fov for it; default: the lane edges + follow shift). Every camera looks towards −z, so ← is −x on screen.
 //   faces    'away' (back to the camera) | 'camera' (the face is seen)
 //   from     'horizon' — rows come from −z towards the camera (world z = s);
 //            'bottom'  — rows come up from the bottom edge of the screen to the rider (world z = −s)
@@ -49,8 +50,9 @@ function stormCloud(THREE){
 export const VIEWS={
   // as in F1: the camera behind and above, the rider's back to us, rows out of the fog
   behind:{cam:{pos:[0,5,9.5],look:[0,.6,-16],fov:58,follow:.4},faces:'away',from:'horizon',spawn:76,grow:0,past:1.5,tail:12.5,world:1,headTilt:0,glance:null,chaser:null},
-  // run away: the rider rushes at us, the chaser looms on the horizon behind and throws rows past the rider
-  flee:{cam:{pos:[0,4,14],look:[0,5.73,0],fov:58,follow:.4},faces:'camera',from:'horizon',spawn:92,grow:10,past:5.5,tail:10.5,world:-1,headTilt:.1,
+  // run away: the rider rushes at us, the chaser looms on the horizon behind and throws rows past the rider.
+  // The camera stays put (follow 0): the rider is ≈ 25% of the screen height, the horizon with the chaser ≈ 40% from the top.
+  flee:{cam:{pos:[0,5.5,9.3],look:[0,4.33,0],fov:58,follow:0,fit:3.9},faces:'camera',from:'horizon',spawn:92,grow:10,past:5.5,tail:10.5,world:-1,headTilt:.1,
     glance:{every:[4,7],dur:.7,yaw:.95},
     chaser:{make:stormCloud,at:[0,5,-100]}},
   // charge: the camera high in front, looking steeply down; rows come up from the bottom edge to the rider.
