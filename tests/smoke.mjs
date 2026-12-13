@@ -102,6 +102,7 @@ try {
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000),
     'игра загрузилась: __g.letters не пуст');
   must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
+  check(await page.evaluate(() => document.querySelector('#viewBox').hidden), 'без ?dev переключателя ракурса полёта в меню нет');
 
   // No bots: they move and shoot at random, which makes the run non-deterministic.
   // The choice is saved in localStorage, so it also holds for the «Найди букву» round below.
@@ -351,6 +352,15 @@ try {
     'стоя рядом 3 с, режим сам не запускается снова');
   await shot(page, 'station-back.png', 'после возврата из полёта');
 
+  // F1b: the flight view switch is in the menu with ?dev; the choice is saved.
+  await page.click('#menuBtn');
+  must(await page.isVisible('#viewSeg'), 'с ?dev в меню есть «Ракурс полёта»');
+  await page.click('[data-view="flee"]');
+  check(await page.evaluate(() => window.__g.runView === 'flee' && JSON.parse(localStorage.getItem('bukvomobil')).runView === 'flee')
+    && await page.getAttribute('[data-view="flee"]', 'aria-pressed') === 'true', 'ракурс «Удираем» выбран в меню и сохранён');
+  await page.click('[data-view="behind"]');
+  await page.click('#go');
+
   // F1: the broom flight — three lanes, one key press = one lane, stars, a 60 s round, back to the island.
   await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
   must(await waitFor(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 4000), 'полёт начался');
@@ -382,7 +392,7 @@ try {
   const got = await page.evaluate(() => {
     const r = window.__g.runner;
     for (let i = 0; i < 200 && r.stars === 0; i++) {
-      const s = r.objects.find(o => o.kind === 'star' && o.z < -2);
+      const s = r.objects.find(o => o.kind === 'star' && o.s < -2);
       if (s && s.lane !== r.lane) r.move(Math.sign(s.lane - r.lane));
       r.tick(.05);
     }
@@ -413,6 +423,71 @@ try {
   must(await waitFor(page, () => window.__g.runner.active, null, 4000), 'второй полёт начался');
   await page.evaluate(() => { const r = window.__g.runner; while (r.active) r.tick(.05); for (let i = 0; i < 150; i++) r.tick(.05); });
   check(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), 'итог сам вернул на остров через 8 с');
+
+  // F1b: stars are rarer — one star every two rows on average.
+  const rs = await page.evaluate(() => window.__g.runner.rowStats(6000));
+  check(rs.perRow > .46 && rs.perRow < .54, 'в среднем 1 звезда на 2 ряда', JSON.stringify(rs));
+
+  // F1b: a whole round in every view. The face is seen all the time in flee and charge, clouds never show
+  // through the lanes near the rider, the broom stays clear of the bottom edge.
+  const third = { behind: null, flee: 'низ', charge: 'верх' };
+  for (const view of ['behind', 'flee', 'charge']) {
+    await page.evaluate(v => { window.__g.runView = v; window.__g.stations.enter('yaga'); }, view);
+    must(await waitFor(page, () => window.__g.runner.active, null, 4000), `${view}: полёт начался`);
+    const v0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, lead: r.lead(), speed: r.speed, box: r.riderBox() }; });
+    must(v0.view === view, `${view}: ракурс из меню применился`, v0.view);
+    check(v0.lead >= 3, `${view}: от появления ряда до героя ≥ 3 с`, `${v0.lead.toFixed(2)} с при ${v0.speed} м/с`);
+    if (view === 'flee') check(v0.box.headY < -1 / 3, 'flee: герой в нижней трети экрана', `голова на ${v0.box.headY}`);
+    if (view === 'charge') check(v0.box.headY > 1 / 3, 'charge: герой в верхней трети экрана', `голова на ${v0.box.headY}`);
+    check(v0.box.y0 > -.85, `${view}: метла и ноги не упираются в нижний край`, `низ героя на ${v0.box.y0}`);
+    await page.evaluate(() => window.__g.runner.tick(1.2));
+    await page.waitForTimeout(900);
+    await shot(page, `runner-${view}.png`, `полёт: ракурс ${view}`);
+    const run = await page.evaluate(faces => {
+      const g = window.__g, r = g.runner, res = { faceBad: [], clouds: 0, low: 9, joy: false, glance: 0, n: 0 };
+      let i = 0;
+      while (r.active && i < 2000) {
+        const s = r.objects.find(o => o.kind === 'star' && o.s < -2);
+        if (s && s.lane !== r.lane && r.stars < 3) r.move(Math.sign(s.lane - r.lane));
+        const before = r.stars;
+        r.tick(.05); i++;
+        if (r.stars > before && r.emotion === 'joy') res.joy = true;
+        res.glance = Math.max(res.glance, Math.abs(g.RUNNER.headPivot.rotation.y));
+        if (i % 5 === 0) {
+          res.n++;
+          if (faces) { const f = r.faceVisible(); if (!f.ok) res.faceBad.push(`${r.t.toFixed(2)}: ${f.bad.join(',')}`); }
+          if (i % 10 === 0) { res.clouds += r.cloudHits(); res.low = Math.min(res.low, r.riderBox().y0); }
+        }
+      }
+      return { ...res, phase: r.phase, t: r.t, stars: r.stars };
+    }, view !== 'behind');
+    must(run.phase === 'end' && run.t === 60, `${view}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
+    check(run.stars >= 1 && run.joy, `${view}: поймал звезду — радость`, `звёзд ${run.stars}`);
+    if (view !== 'behind') check(run.faceBad.length === 0, `${view}: лицо видно весь раунд, его ничего не закрывает`,
+      `проверок ${run.n}, плохих ${run.faceBad.length}: ${run.faceBad.slice(0, 4).join('; ')}`);
+    if (view === 'flee') check(run.glance > .5, 'flee: герой оглядывается через плечо', `поворот головы до ${run.glance.toFixed(2)} рад`);
+    check(run.clouds === 0, `${view}: облака не попадают на полосы`, `лучей через полосы в облако: ${run.clouds}`);
+    check(run.low > -.85, `${view}: низ героя весь раунд выше нижнего края`, `${run.low}`);
+    await page.evaluate(() => window.__g.runner.tick(.6));
+    check(await page.evaluate(() => window.__g.runner.emotion) === 'proud', `${view}: на итоге гордость`);
+    await page.waitForTimeout(700);
+    await shot(page, `runner-${view}-end.png`, `итог: ракурс ${view}`);
+    await page.click('#runNext');
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}: «Дальше» вернул на остров`);
+  }
+  // narrow (portrait) screen: still three lanes on screen, the rider clear of the bottom edge, rows ≥ 3 s ahead
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const view of ['behind', 'flee', 'charge']) {
+    await page.evaluate(v => { window.__g.runView = v; window.__g.stations.enter('yaga'); }, view);
+    must(await waitFor(page, () => window.__g.runner.active, null, 4000), `${view} (узкий экран): полёт начался`);
+    await page.waitForTimeout(500);
+    const n = await page.evaluate(() => { const r = window.__g.runner; r.tick(.5); return { lead: r.lead(), box: r.riderBox(), face: r.faceVisible().ok, clouds: r.cloudHits() }; });
+    check(n.lead >= 3 && n.box.y0 > -.85 && n.clouds === 0 && (view === 'behind' || n.face), `${view} (узкий экран): ряд ≥ 3 с, герой целиком, лицо видно, облака не на полосах`, JSON.stringify(n));
+    await shot(page, `runner-${view}-narrow.png`, `полёт на узком экране: ${view}`);
+    await page.keyboard.press('Escape');
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view} (узкий экран): Esc вернул на остров`);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
   // «Найди букву» has no stations even with ?dev.
   await page.click('#menuBtn');
   await page.click('[data-mode="find"]');
@@ -421,6 +496,12 @@ try {
   must(await page.evaluate(() => window.__g.stations.list.every(s => !s.visible)), 'в «Найди букву» круга нет и с ?dev');
   await page.click('#menuBtn');
   await page.click('[data-mode="free"]');
+
+  // ?view= picks the flight view over the saved one
+  await page.goto(url + '&dev&view=charge');
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?view=charge');
+  check(await page.evaluate(() => window.__g.runView) === 'charge' && await page.getAttribute('[data-view="charge"]', 'aria-pressed') === 'true',
+    '?view=charge выбрал ракурс «Атакуем»');
 
   await page.waitForTimeout(1400);
 } catch (e) {
