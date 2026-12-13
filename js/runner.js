@@ -459,7 +459,7 @@ export function createRunner(ctx){
       camC.lookAt(h.x,h.y-.75,h.z);
     }else if(chaser){
       const p=new THREE.Vector3();chaser.getWorldPosition(p);
-      camC.position.set(p.x+9,p.y+12,p.z+34);camC.lookAt(p.x,p.y+7,p.z);
+      camC.position.set(p.x+13.5,p.y+18,p.z+51);camC.lookAt(p.x,p.y+10.5,p.z);
     }
     camC.updateMatrixWorld();
     return camC;
