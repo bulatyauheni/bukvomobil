@@ -9,16 +9,20 @@
 //   s  finds made by a shot    e  mistakes (ramming only)   c  {<letter rammed instead>: count}
 //   t  search seconds of the last 5 finds                   h  finds with a hint
 //   at time the letter was last asked (Date.now())
-//   b  Leitner box: 0 new, 1 learning, 2 knows               k  fast finds in a row (S3.2) }
+//   b  Leitner box: 0 new, 1 learning, 2 knows               k  fast finds in a row (S3.2)
+//   by {island:{n,f,l,e}, flight:{n,f,l,e}}: the same counters split by where it happened (F2) }
 // u = {ru:N, en:N}: how many letters are open (S3.2); missing → the learn module's start value.
 // Fields b, k, u came in S3.2 without a version bump: older data reads with b=k=0 and no u.
+// F2: ctx.src ('island' | 'flight') says where the events come from; rec.by counts them per source (added without
+// a version bump too: older records have no by, so their totals are bigger than the sum of by).
 export const PROGRESS_KEY='bukvomobil-progress',PROGRESS_VER=1;
 const LANGS=['ru','en'],NUMS=['n','f','l','s','e','h','at','k'],KEEP_T=5;
+export const SOURCES=['island','flight'];const BY=['n','f','l','e'];
 
 const num=x=>Number.isFinite(x)&&x>=0?x:0;
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{}});
-const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0});
+const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0,by:{}});
 
 // Bad JSON, an old schema or a foreign shape → start over; bad fields inside a record → 0.
 function clean(raw){
@@ -34,6 +38,7 @@ function clean(raw){
       rec.b=[0,1,2].includes(r.b)?r.b:0;
       if(isObj(r.c))for(const o of Object.keys(r.c)){const v=num(r.c[o]);if(v)rec.c[o]=v}
       if(Array.isArray(r.t))rec.t=r.t.filter(x=>Number.isFinite(x)&&x>=0).slice(-KEEP_T);
+      if(isObj(r.by))for(const sc of SOURCES)if(isObj(r.by[sc])){const o={};for(const f of BY)o[f]=num(r.by[sc][f]);rec.by[sc]=o}
       out[lg][k]=rec;
     }
   }
@@ -52,32 +57,36 @@ export function createProgress(ctx){
     if(box&&box.style.display!=='none')draw();
   }
   const rec=(lg,k)=>data[lg][k]||(data[lg][k]=blank());
+  const srcOf=()=>SOURCES.includes(ctx.src)?ctx.src:'island';
+  // per-source counter (F2)
+  const bump=(r,src,f)=>{const o=r.by[src]||(r.by[src]={n:0,f:0,l:0,e:0});o[f]++};
 
   /* a letter was asked: d is the alphabet entry, e.g. ['Б','бэ','банан','🍌'] */
   function start(d){
     cur=null;
     if(!ctx.active||!d)return;
     const lg=ctx.lang;if(!data[lg])return;
-    const r=rec(lg,d[0]);r.n++;r.at=Date.now();
-    cur={lang:lg,k:d[0],errs:0};save();
+    const r=rec(lg,d[0]),src=srcOf();r.n++;r.at=Date.now();bump(r,src,'n');
+    cur={lang:lg,k:d[0],errs:0,src};save();
   }
   /* the asked letter was hit; shot: by a weapon rather than by ramming.
-     Returns the round for js/learn.js: {lang, k, first, shot, hint, sec}, or null */
+     Returns the round for js/learn.js: {lang, k, first, shot, hint, sec, src}, or null */
   function found(d,shot){
     if(!cur||!ctx.active||!d||d[0]!==cur.k){cur=null;return null}
     const r=rec(cur.lang,cur.k);
     if(cur.errs)r.l++;else r.f++;
+    bump(r,cur.src,cur.errs?'l':'f');
     if(shot)r.s++;
     if(ctx.hint)r.h++;
-    const sec=Math.round(ctx.elapsed*10)/10,res={lang:cur.lang,k:cur.k,first:!cur.errs,shot:!!shot,hint:!!ctx.hint,sec};
+    const sec=Math.round(ctx.elapsed*10)/10,res={lang:cur.lang,k:cur.k,first:!cur.errs,shot:!!shot,hint:!!ctx.hint,sec,src:cur.src};
     r.t.push(sec);if(r.t.length>KEEP_T)r.t.splice(0,r.t.length-KEEP_T);
     cur=null;save();return res;
   }
-  /* the child rammed letter d instead of the asked one. Returns {lang, k: the asked letter} or null */
+  /* the child rammed letter d instead of the asked one. Returns {lang, k: the asked letter, src} or null */
   function miss(d){
     if(!cur||!ctx.active||!d||d[0]===cur.k)return null;
-    const r=rec(cur.lang,cur.k);r.e++;r.c[d[0]]=(r.c[d[0]]||0)+1;cur.errs++;save();
-    return {lang:cur.lang,k:cur.k};
+    const r=rec(cur.lang,cur.k);r.e++;r.c[d[0]]=(r.c[d[0]]||0)+1;cur.errs++;bump(r,cur.src,'e');save();
+    return {lang:cur.lang,k:cur.k,src:cur.src};
   }
   function reset(){
     data=empty();cur=null;
@@ -94,13 +103,13 @@ export function createProgress(ctx){
     const BOX=['новая','учится','знает'],L=ctx.learn&&ctx.learn();
     let h=`<div style="margin-bottom:6px"><b>progress · ${esc(lg)}</b> · P — закрыть</div>`;
     if(L)h+=`<div style="margin-bottom:6px">открыто ${L.open.length} из ${L.total}: ${esc(L.open.join(' '))}</div>`;
-    h+=`<table style="border-collapse:collapse"><tr>${['буква','коробка','показов','успехов (1-я / после ош. / выстрел)','ошибок','ср. время, с','подсказок','путает с'].map(x=>`<th style="${th}">${x}</th>`).join('')}</tr>`;
+    h+=`<table style="border-collapse:collapse"><tr>${['буква','коробка','показов','успехов (1-я / после ош. / выстрел)','ошибок','ср. время, с','подсказок','путает с','остров: пок/усп/ош','полёт: пок/усп/ош'].map(x=>`<th style="${th}">${x}</th>`).join('')}</tr>`;
     for(const [k,r] of rows){
       const ok=r.f+r.l,avg=r.t.length?(r.t.reduce((a,b)=>a+b,0)/r.t.length).toFixed(1):'—';
       const conf=Object.entries(r.c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([o,v])=>`${o}×${v}`).join(' ')||'—';
-      h+=`<tr><td style="${td};text-align:center;font-weight:bold">${esc(k)}</td><td style="${td}">${r.b} ${BOX[r.b]}${r.k?' · '+r.k+' подряд':''}</td><td style="${td}">${r.n}</td><td style="${td}">${ok} (${r.f} / ${r.l} / ${r.s})</td><td style="${td}">${r.e}</td><td style="${td}">${avg}</td><td style="${td}">${r.h}</td><td style="${td};text-align:left">${esc(conf)}</td></tr>`;
+      h+=`<tr><td style="${td};text-align:center;font-weight:bold">${esc(k)}</td><td style="${td}">${r.b} ${BOX[r.b]}${r.k?' · '+r.k+' подряд':''}</td><td style="${td}">${r.n}</td><td style="${td}">${ok} (${r.f} / ${r.l} / ${r.s})</td><td style="${td}">${r.e}</td><td style="${td}">${avg}</td><td style="${td}">${r.h}</td><td style="${td};text-align:left">${esc(conf)}</td>${SOURCES.map(sc=>{const o=r.by[sc];return `<td style="${td}">${o?`${o.n} / ${o.f+o.l} / ${o.e}`:'—'}</td>`}).join('')}</tr>`;
     }
-    if(!rows.length)h+=`<tr><td colspan="8" style="${td};text-align:center">нет данных</td></tr>`;
+    if(!rows.length)h+=`<tr><td colspan="10" style="${td};text-align:center">нет данных</td></tr>`;
     box.innerHTML=h+'</table>';
   }
   function toggle(){

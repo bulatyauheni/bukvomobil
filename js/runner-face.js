@@ -18,6 +18,7 @@ export const EMOTIONS={
   neutral:{eye:1,  arc:0,  pupil:1,  brow:0,  browUp:.2, smile:.35,open:0,  wide:.9, blush:.35,hop:0,  hold:0},
   joy:    {eye:1,  arc:1,  pupil:1,  brow:-.2,browUp:.6, smile:1,  open:.55,wide:1.2,blush:.85,hop:.35,hold:1.2},
   proud:  {eye:.7, arc:1,  pupil:1,  brow:.3, browUp:.75,smile:.8, open:0,  wide:1.3,blush:.6, hop:0,  hold:0},
+  oops:   {eye:1.35,arc:0, pupil:.6, brow:-1, browUp:1,  smile:-.15,open:.7,wide:.65,blush:.7, hop:.18,hold:1.1},   // F2: a wrong letter
 };
 const KEYS=['eye','arc','pupil','brow','browUp','smile','open','wide','blush'];
 const EASE=.08;          // seconds: time constant of the blend (≈ 0.25 s to settle)

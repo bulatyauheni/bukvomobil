@@ -12,18 +12,23 @@
 //
 // ctx: THREE, renderer, say(text), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
 // theme ('sky'|'skyTale', V1).
-// opts.T (from stations) gives the texts: run_total(n), run_say(n), run_next, run_left, run_right.
+// opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_say(letters, stars), run_next, run_left, run_right,
+// run_ask, run_catch(d), run_wrong(d, asked), run_again(d), newL.
+// F2: ctx.lesson (optional) turns the flight into letter tasks — see js/runner-letters.js. Without it rows hold stars only.
 
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
 import {HEROES} from './runner-hero.js?v=dev';
 import {goldMat} from './runner-toon.js?v=dev';
 import {createBackdrop,loadOverrides,artSource,artTexture} from './runner-backdrop.js?v=dev';
+import {letterMesh,dress,warm,GLYPH} from './runner-glyph.js?v=dev';
+import {createLetterTasks} from './runner-letters.js?v=dev';
 
 /* Every gameplay number in one place. Distances are metres along a row's path. Speed and row gap may be
    overridden by a view (see VIEWS in runner-themes.js). */
 export const RUNNER_CFG={
   speed:16,          // m/s, constant for the whole round
   rowGap:13,         // metres between rows (0.8 s at speed)
+  rowGapK:2,         // F2: rows twice as far apart (1.6 s): a task row every 2nd row comes every ~3.2 s
   // A row counts as visible once it is on screen and the fog hides less than VIS of it; from there to the
   // rider takes lead() seconds. Must stay ≥ minLead (a console warning otherwise).
   minLead:3,
@@ -32,8 +37,9 @@ export const RUNNER_CFG={
   laneTime:.2,       // seconds for one lane change
   hitHalf:.55,       // an object is collected when the rider is within hitHalf·laneW of its lane centre
   objY:1.25,         // object height (the rider's chest)
-  starsPerRow:.5,    // stars per row on average (F1b: one star every two rows)
-  twoStars:.05,      // share of rows with two stars; one star: starsPerRow − 2·twoStars; the rest are empty
+  starsPerRow:.35,   // F2: bonus stars per row between task rows (F1b had .5 on every row)
+  twoStars:0,        // share of rows with two stars; one star: starsPerRow − 2·twoStars; the rest are empty
+  boost:.7,          // F2: seconds of the little dash after a right letter (the world rushes by, rows keep their speed)
   endAuto:8,         // the result screen goes back to the island by itself after this many seconds
   view:'behind',     // the default view
 };
@@ -63,7 +69,13 @@ function makeKinds(THREE){
         all.push(m);look(m);return m;
       },
       spin:2.4,
-      onHit:R=>{R.stars++;R.sfx('star');R.feel('joy')},
+      onHit:R=>{R.stars++;R.sfx('star');R.feel('joy');R.sparks('star')},
+    },
+    // F2: a 3D letter (js/runner-glyph.js); it faces the camera and does not spin, so it always reads
+    letter:{
+      make:()=>letterMesh(THREE),
+      face:true,
+      onHit:(R,s)=>R.letterHit(s),
     },
   };
 }
@@ -72,17 +84,18 @@ export function createRunner(ctx){
   const {THREE,renderer}=ctx,C=RUNNER_CFG;
   const rnd=Math.random;
   const $=id=>document.getElementById(id);
-  const el=$('runner'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
+  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
 
   let built=false,lastLane=1,strips=[],stripGeo,stripMat,markGeo,markMat,trackY=0,trackOn=false,scene,cam,theme,themeId,KINDS;
   let rider,pose,headPivot,head,broom,face,hero,heroes={},backdrop=null,backdrops={},bloomWanted=false;
   let rows=[],nRows=0,scenery=[],sceneryOn=0,chasers={},chaser=null;
+  let tasks=null,lesson=ctx.lesson||null,seq=0,boostT=9,recoilT=9;
   // the current view and what follows from it
   let V=null,viewId=null,speed=C.speed,gap=C.rowGap,spawn=76,flow=1;
   // state
   let phase='off',       // off | fly | end
-    done=null,T=null,t=0,stars=0,lane=0,x=0,fromX=0,lp=1,endT=0,dist=0,
-    bankZ=0,bankY=0,hopT=1,hopH=0,glanceT=5,glanceA=-1,glanceDir=1;
+    done=null,T=null,t=0,stars=0,caught=0,wrong=0,lane=0,x=0,fromX=0,lp=1,endT=0,dist=0,
+    bankZ=0,bankY=0,hopT=1,hopH=0,glanceT=5,glanceA=-1,glanceDir=1,glanceK=1;
   const size=new THREE.Vector2();
   const Z=s=>flow*s;     // a row's world z from its distance along the path
 
@@ -100,7 +113,7 @@ export function createRunner(ctx){
   function newRow(){
     const r={s:0,live:false,slots:[]};
     for(let k=0;k<C.lanes;k++){
-      const s={lane:k-(C.lanes-1)/2,kind:null,mesh:null,meshes:{},pop:0};
+      const s={lane:k-(C.lanes-1)/2,kind:null,mesh:null,meshes:{},pop:0,row:r,d:null,born:0,knock:0};
       s.mesh=slotMesh(s,'star');s.mesh.visible=false;s.mesh=null;   // warm up the F1 kind
       s.mark=new THREE.Mesh(markGeo,markMat);s.mark.rotation.x=-Math.PI/2;s.mark.visible=false;scene.add(s.mark);
       r.slots.push(s);
@@ -124,10 +137,12 @@ export function createRunner(ctx){
     if(!m){m=s.meshes[kind]=KINDS[kind].make();m.visible=false;scene.add(m)}
     return m;
   }
-  function setSlot(s,kind){
+  /* d: the alphabet entry a letter slot shows */
+  function setSlot(s,kind,d){
     if(s.mesh)s.mesh.visible=false;
-    s.kind=kind;s.pop=0;s.mesh=kind?slotMesh(s,kind):null;
-    if(s.mesh){s.mesh.visible=true;s.mesh.scale.setScalar(1)}
+    s.kind=kind;s.pop=0;s.knock=0;s.d=kind==='letter'?d:null;s.born=t;s.mesh=kind?slotMesh(s,kind):null;
+    if(s.mesh){s.mesh.visible=true;s.mesh.scale.setScalar(1);s.mesh.rotation.set(0,0,0)}
+    if(kind==='letter'){dress(THREE,s.mesh,d[0]);sparks('flash',laneX(s.lane),C.objY,Z(s.row.s))}
   }
 
   /* ---------- theme ---------- */
@@ -167,7 +182,7 @@ export function createRunner(ctx){
   function applyView(id){
     const views=theme.views||{};
     viewId=views[id]?id:views[C.view]?C.view:Object.keys(views)[0];V=views[viewId];
-    speed=V.speed||C.speed;gap=V.rowGap||C.rowGap;flow=V.from==='bottom'?-1:1;
+    speed=V.speed||C.speed;gap=(V.rowGap||C.rowGap)*(lesson?C.rowGapK:1);flow=V.from==='bottom'?-1:1;
     spawn=V.spawn||0;
     // the rider faces away from the camera or towards it; the face cap is on the −z side of the head
     pose.rotation.set(0,V.faces==='camera'?Math.PI:0,0);
@@ -198,7 +213,7 @@ export function createRunner(ctx){
     const d=Math.hypot(c.pos[0],c.pos[1]-1.6,c.pos[2]);
     // fit: half-width (m) that must be on screen at the rider's depth; by default the lane edges plus the camera's follow shift
     const needH=Math.atan((c.fit||C.laneW*(half+.5)*(1+c.follow)+.8)/d);
-    const fov=Math.max(c.fov,2*Math.atan(Math.tan(needH)/a)*180/Math.PI);
+    const fov=Math.max(c.fov,2*Math.atan(Math.tan(needH)/a)*180/Math.PI)+kick()*5;   // F2: the dash widens the view a little
     if(cam.aspect!==a||cam.fov!==fov){cam.aspect=a;cam.fov=fov;cam.updateProjectionMatrix()}
     cam.updateMatrixWorld();
     if(V.from==='bottom'){
@@ -251,16 +266,20 @@ export function createRunner(ctx){
     if(n===2){const skip=Math.floor(rnd()*C.lanes);for(let k=0;k<C.lanes;k++)if(k!==skip)out.push(k)}
     return out;
   }
-  function fillRow(r){const k=rollRow();r.slots.forEach((s,i)=>setSlot(s,k.includes(i)?'star':null))}
-  const clearRow=r=>r.slots.forEach(s=>setSlot(s,null));
+  /* F2: every 2nd row (counted as rows come to life) is a task row; the others may hold a bonus star */
+  function fillRow(r){
+    r.task=false;
+    if(tasks&&seq++%2===0){tasks.row(r);return}
+    const k=rollRow();r.slots.forEach((s,i)=>setSlot(s,k.includes(i)?'star':null));
+  }
+  const clearRow=r=>{r.slots.forEach(s=>setSlot(s,null));if(r.task&&tasks)tasks.drop(r);r.task=false};
   // the first row starts a little ahead so the first second is calm; the rest follow every gap
   function placeRows(){
-    for(let i=0;i<nRows;i++){
-      const r=rows[i];r.s=-gap*(2.5+i);r.live=r.s>=-spawn;
-      if(r.live)fillRow(r);else clearRow(r);
-    }
-    // the first row always has a star in the middle lane: something to fly at from the first second
-    rows[0].slots.forEach((s,k)=>setSlot(s,k===(C.lanes-1)/2?'star':null));lastLane=(C.lanes-1)/2;
+    seq=0;
+    for(let i=0;i<nRows;i++){const r=rows[i];r.s=-gap*(2.5+i);r.live=false;clearRow(r)}
+    for(let i=0;i<nRows;i++){const r=rows[i];r.live=r.s>=-spawn;if(r.live)fillRow(r)}
+    // without tasks the first row always has a star in the middle lane: something to fly at from the first second
+    if(!tasks){rows[0].slots.forEach((s,k)=>setSlot(s,k===(C.lanes-1)/2?'star':null));lastLane=(C.lanes-1)/2}
   }
 
   /* ---------- lanes ---------- */
@@ -290,20 +309,73 @@ export function createRunner(ctx){
 
   /* ---------- sound and feelings ---------- */
   const R={get stars(){return stars},set stars(v){stars=v},
-    sfx(k){try{if(k==='star'){ctx.tone(880,.09,'triangle',.07);ctx.tone(1320,.14,'triangle',.06,.06)}}catch(_){}},
-    feel(name){const e=face.set(name);if(e&&e.hop){hopT=0;hopH=e.hop}}};
+    sfx(k){try{
+      if(k==='star'){ctx.tone(880,.09,'triangle',.07);ctx.tone(1320,.14,'triangle',.06,.06)}
+      else if(k==='right'){[660,880,1175].forEach((f,i)=>ctx.tone(f,.12,'triangle',.08,i*.07))}
+      else if(k==='oops'){ctx.tone(330,.14,'sine',.09);ctx.tone(247,.2,'sine',.08,.1)}
+    }catch(_){}},
+    feel(name){const e=face.set(name);if(e&&e.hop){hopT=0;hopH=e.hop}},
+    sparks:k=>sparks(k,x,C.objY+.3,0),
+    letterHit(s){if(tasks)tasks.hit(s,s.row)}};
+
+  /* ---------- F2: sparks (a small pool of glowing bits) ---------- */
+  const SPARK_N=48,sparkGeo=new THREE.OctahedronGeometry(.09,0),sparkPool=[];
+  const SPARK={star:{n:10,color:[1.3,1.05,.4],v:4},right:{n:22,color:[1.35,1.15,.5],v:6},flash:{n:6,color:[1.2,1.2,1.1],v:2.2},oops:{n:8,color:[.75,.85,1.2],v:3}};
+  function sparks(k,px,py,pz){
+    if(!built)return;
+    const S=SPARK[k];
+    if(!sparkPool.length)for(let i=0;i<SPARK_N;i++){
+      const m=new THREE.Mesh(sparkGeo,new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,depthWrite:false,fog:false}));
+      m.visible=false;m.raycast=()=>{};m.userData={life:0,v:new THREE.Vector3()};scene.add(m);sparkPool.push(m);
+    }
+    for(let i=0;i<S.n;i++){
+      const m=sparkPool.find(o=>!o.visible)||sparkPool[i%SPARK_N];
+      m.visible=true;m.material.color.setRGB(...S.color);m.position.set(px,py,pz);
+      const a=rnd()*Math.PI*2,u=rnd()*2-1,w=Math.sqrt(1-u*u);
+      m.userData.v.set(Math.cos(a)*w,Math.abs(u)*.8+.4,Math.sin(a)*w).multiplyScalar(S.v*(.5+rnd()*.5));m.userData.life=1;
+    }
+  }
+  function updSparks(dt){
+    for(const m of sparkPool){
+      if(!m.visible)continue;
+      const u=m.userData;u.life-=dt/.6;if(u.life<=0){m.visible=false;continue}
+      u.v.y-=9*dt;m.position.addScaledVector(u.v,dt);m.position.z+=flow*speed*dt*.3;
+      m.scale.setScalar(.5+u.life);m.material.opacity=Math.min(1,u.life*1.6);m.rotation.y+=dt*8;
+    }
+  }
+  /* F2: the little dash after a right letter; the soft bounce after a wrong one */
+  const kick=()=>boostT<C.boost?Math.sin(Math.PI*boostT/C.boost):0;
+  function onRight(s){
+    caught++;s.pop=.001;R.sfx('right');R.feel('joy');sparks('right',laneX(s.lane),C.objY,Z(s.row.s));boostT=0;
+  }
+  function onWrong(s){
+    wrong++;s.pop=.001;s.knock=x>=laneX(s.lane)?-1:1;if(Math.abs(x-laneX(s.lane))<.3)s.knock=s.lane>0?1:-1;
+    R.sfx('oops');R.feel('oops');sparks('oops',laneX(s.lane),C.objY,Z(s.row.s));recoilT=0;
+  }
+  function showAsk(){
+    const d=phase==='fly'&&tasks&&tasks.armed&&tasks.target;
+    askEl.hidden=!d;if(d&&askL.textContent!==d[0])askL.textContent=d[0];
+  }
 
   /* ---------- round ---------- */
   function start(opts,d){
     if(!built)build();
     done=d;T=opts.T;
     applyTheme(opts.theme||ctx.theme||'sky');applyView(opts.view||ctx.view||C.view);setupScenery();closeup=null;
-    t=0;stars=0;lane=0;x=0;fromX=0;lp=1;endT=0;dist=0;lastLane=1;bankZ=bankY=0;hopT=1;glanceA=-1;glanceT=rndIn(V.glance&&V.glance.every);
+    t=0;stars=0;caught=0;wrong=0;boostT=recoilT=9;lane=0;x=0;fromX=0;lp=1;endT=0;dist=0;lastLane=1;bankZ=bankY=0;hopT=1;glanceA=-1;glanceT=rndIn(V.glance&&V.glance.every);
+    // F2: letter tasks while the lesson is on (the flight writes letter stats meanwhile)
+    tasks=null;
+    if(lesson){
+      lesson.begin();
+      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:txt=>ctx.say(txt),T:()=>T,t:()=>t,onRight,onWrong},lesson));
+      tasks.reset();
+      try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
+    }
     placeRows();
     const ld=leadTime();if(ld<C.minLead)console.warn('runner: in view',viewId,'rows show up only',ld.toFixed(2),'s ahead');
     rider.position.set(0,1,0);headPivot.rotation.set(V.headTilt||0,0,0);
     face.setBase('neutral',true);
-    nEl.textContent='0';barEl.style.width='100%';
+    nEl.textContent='0';barEl.style.width='100%';askT.textContent=T.run_ask||'';showAsk();
     lBtn.setAttribute('aria-label',T.run_left);rBtn.setAttribute('aria-label',T.run_right);nextBtn.textContent=T.run_next;
     el.dataset.cam=viewId;          // the HUD may place things per view (index.html CSS)
     endEl.hidden=true;el.hidden=false;document.body.classList.add('flying');
@@ -311,18 +383,25 @@ export function createRunner(ctx){
     update(0);
   }
   const rndIn=r=>r?r[0]+rnd()*(r[1]-r[0]):1e9;
+  let tasksFor=null;
   function end(){
     phase='end';endT=0;
     face.setBase('proud');
-    endTxt.textContent=T.run_total(stars);endEl.hidden=false;
+    if(lesson)lesson.end();
+    askEl.hidden=true;
+    // F2: letters caught, then stars
+    if(tasks){endTxt.textContent=T.run_total(caught);endStars.textContent=T.run_stars(stars);endStars.hidden=false}
+    else{endTxt.textContent=T.run_stars(stars);endStars.hidden=true}
+    endEl.hidden=false;
     try{nextBtn.focus({preventScroll:true})}catch(_){}
-    ctx.say(T.run_say(stars));
+    ctx.say(T.run_say(caught,stars));
   }
   function finish(){
     if(!done)return;
-    const d=done;done=null;d({stars});
+    const d=done;done=null;d({stars,letters:caught});
   }
   function stop(){
+    if(lesson&&phase!=='off')lesson.end();
     phase='off';done=null;
     el.hidden=true;endEl.hidden=true;document.body.classList.remove('flying');
   }
@@ -344,6 +423,9 @@ export function createRunner(ctx){
     if(lp<1){lp=Math.min(1,lp+dt/C.laneTime);x=fromX+(laneX(lane)-fromX)*ease(lp)}else x=laneX(lane);
     const vx=dt>0?(x-px)/dt:0;
     if(hopT<.45)hopT+=dt;
+    if(boostT<C.boost)boostT+=dt;
+    if(recoilT<.5)recoilT+=dt;
+    const recoil=recoilT<.5?Math.sin(Math.PI*recoilT/.5):0;   // F2: a soft bounce back after a wrong letter
     const hop=hopT<.45?hopH*Math.sin(Math.PI*hopT/.45):0;
     rider.position.x=x;rider.position.y=1+Math.sin(dist*.35*16/speed)*.1+hop;
     const clamp=(v,m)=>Math.max(-m,Math.min(m,v)),k=Math.min(1,dt*14),f=V.faces==='camera'?-1:1;
@@ -354,8 +436,11 @@ export function createRunner(ctx){
     if(V.glance){
       if(glanceA<0){if((glanceT-=dt)<=0){glanceA=0;glanceDir=Math.abs(x)>.5?-Math.sign(x):rnd()<.5?-1:1}}
       else{glanceA+=dt;const p=glanceA/V.glance.dur;if(p>=1){glanceA=-1;glanceT=rndIn(V.glance.every)}else gl=glanceDir*V.glance.yaw*Math.sin(Math.PI*p)}
+      // F2: lanes change often now; a glance begun in the middle that would turn the face edge-on in an outer lane eases back
+      const away=Math.abs(x)>.5&&glanceDir===Math.sign(x);
+      glanceK+=((away?0:1)-glanceK)*Math.min(1,dt*10);gl*=glanceK;
     }
-    pose.rotation.set(0,(f<0?Math.PI:0)+f*bankY+gl*.15,f*bankZ);
+    pose.rotation.set(-f*recoil*.35,(f<0?Math.PI:0)+f*bankY+gl*.15,f*bankZ+recoil*.25*Math.sin(recoilT*30));
     headPivot.rotation.set(V.headTilt||0,gl*.85,0);
     broom.rotation.z=Math.sin(dist*.6)*.03;
     if(hero.update)hero.update(dt,{dist,vx,speed,flying});
@@ -371,6 +456,7 @@ export function createRunner(ctx){
         for(const s of r.slots){
           if(s.kind&&!s.pop&&Math.abs(x-laneX(s.lane))<C.hitHalf*C.laneW){KINDS[s.kind].onHit(R,s);s.pop=.001;nEl.textContent=stars}
         }
+        if(r.task&&tasks)tasks.passed(r);     // F2: the task row went by: the next task, or the same one again
       }
       const z=Z(r.s);
       for(const s of r.slots){
@@ -383,14 +469,33 @@ export function createRunner(ctx){
           if(p>=1){setSlot(s,null);continue}
           // facing us, it goes up behind the head, never between the face and the camera
           const pz=V.faces==='camera'?z+(-.9-z)*Math.min(1,p*4):z;
+          if(s.knock){                     // F2: a wrong letter is knocked aside, tumbling, and shrinks away
+            const q=Math.min(1,s.pop/.55);if(q>=1){setSlot(s,null);continue}
+            const kz=V.faces==='camera'?z+(-1.8-z)*Math.min(1,q*4):z;   // facing us it goes behind the rider, never over the "oops!" face
+            m.position.set(laneX(s.lane)+s.knock*q*3.2,C.objY+Math.sin(q*Math.PI)*1.4,kz);m.scale.setScalar(1-q*.7);
+            if(KINDS[s.kind].face)m.quaternion.copy(cam.quaternion);m.rotateZ(-s.knock*q*2.5);
+            continue;
+          }
+          if(KINDS[s.kind].face){          // F2: a caught letter never spins (a wide glyph turned sideways would reach the face); it shrinks away
+            const lz=V.faces==='camera'?z+(-1.8-z)*Math.min(1,p*4):z;
+            m.position.set(laneX(s.lane)*(1-p)+x*p,C.objY+p*(V.faces==='camera'?2.6:1.6),lz);m.scale.setScalar(1-p*.6);m.quaternion.copy(cam.quaternion);
+            continue;
+          }
           m.position.set(laneX(s.lane)*(1-p)+x*p,C.objY+p*(V.faces==='camera'?2.4:1.6),pz);m.scale.setScalar(1+p*.6);m.rotation.y=spin*3;
         }else if(r.s>V.past){setSlot(s,null)}    // missed: gone once past, so it never fills the camera
         else{
           let sc=1;
           if(V.grow)sc=Math.min(sc,Math.max(0,(r.s+spawn)/V.grow));     // thrown by the chaser: grows out of it
           if(V.past>3)sc=Math.min(sc,Math.max(0,(V.past-r.s)/2));      // flies past the rider and fades before the camera
-          m.scale.setScalar(sc);
-          m.position.set(laneX(s.lane),C.objY+Math.sin(t*3+s.lane)*.08,z);m.rotation.y=spin;
+          if(s.kind==='letter'){
+            sc*=Math.min(1,(t-s.born)/.25+.05);   // F2: letters flash up with the task
+            if(r.s>0)sc=Math.min(sc,Math.max(0,1-r.s/1.2));   // past the rider they melt at once (big letters must not hide the face)
+          }
+          m.scale.setScalar(sc);m.visible=sc>.001;   // a zero-scale mesh would still catch rays
+          m.position.set(laneX(s.lane),C.objY+Math.sin(t*3+s.lane)*.08,z);
+          // a letter faces the camera (never spins, so it always reads) and only rocks a little
+          if(KINDS[s.kind].face){m.quaternion.copy(cam.quaternion);m.rotateZ(Math.sin(t*2.2+s.lane*1.7)*.1)}
+          else m.rotation.y=spin;
         }
       }
       if(r.s>V.tail){                // past the tail: goes to the far end, before the spawn line
@@ -399,17 +504,20 @@ export function createRunner(ctx){
       }
     }
     /* scenery drifts along z (towards the camera, or away when the rider flies at us) */
-    const S=theme.scenery,sdz=ds*S.speed*V.world,{near,far}=sceneryRange();
+    const rush=1+kick()*1.6;                 // F2: the dash — the world rushes by, rows keep their pace
+    const S=theme.scenery,sdz=ds*rush*S.speed*V.world,{near,far}=sceneryRange();
     for(let i=0;i<sceneryOn;i++){
       const o=scenery[i];o.position.z+=sdz;
       if(V.world>0&&o.position.z>near){S.place(o,rnd,far-rnd()*20);keepClear(o)}
       else if(V.world<0&&o.position.z<far-20){S.place(o,rnd,near-rnd()*10);keepClear(o)}
     }
-    if(backdrop)backdrop.update(ds*V.world);
-    if(stripMat.map){const o=stripMat.map.offset;o.y=(o.y+flow*ds/theme.track.tile)%1}
+    if(backdrop)backdrop.update(ds*rush*V.world);
+    if(stripMat.map){const o=stripMat.map.offset;o.y=(o.y+flow*ds*rush/theme.track.tile)%1}
+    updSparks(dt);
     if(chaser){chaser.position.y=V.chaser.at[1]+Math.sin(dist*.05)*.6;chaser.position.x=V.chaser.at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
     barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
+    if(flying)showAsk();
   }
 
   /* V1: bloom on the Nice and Super levels (gfx ≥ 1) for themes that ask for it; the scripts load on first use
@@ -587,7 +695,7 @@ export function createRunner(ctx){
      returns the worst lane's median ratio, and every sample */
   function laneContrast(){
     // only the ribbons and what lies around them: the rider and the row objects are hidden for the shot
-    const hide=[rider];rows.forEach(r=>r.slots.forEach(s=>{if(s.mesh&&s.mesh.visible)hide.push(s.mesh)}));
+    const hide=[rider,...sparkPool.filter(m=>m.visible)];rows.forEach(r=>r.slots.forEach(s=>{if(s.mesh&&s.mesh.visible)hide.push(s.mesh)}));
     hide.forEach(o=>{o.visible=false});
     scene.updateMatrixWorld();setupCam();
     const F=frame(),out=[],side=C.laneW*(half+.5)+3;
@@ -604,30 +712,38 @@ export function createRunner(ctx){
     }
     return {min:Math.min(...out.map(o=>o.med)),lanes:out};
   }
-  /* a star in the middle lane on its way from where rows appear to the rider (the rider is moved aside, so
-     only the background is behind it): the darkest pixel inside the star (its outline) against the ring of
-     background around it. Returns the worst ratio and every sample with the star's radius in pixels. */
-  function starContrast(n=8){
+  /* a star (F2: or a letter) in the middle lane on its way from where rows appear to the rider (the rider is
+     hidden, so only the background is behind it): the darkest and the brightest pixel inside it (its outline,
+     its body) against the ring of background around it. Returns the worst ratio and every sample with the
+     object's radius in pixels. */
+  function objContrast(kind,n=8,ch){
     scene.updateMatrixWorld();setupCam();
     const r=rows[0],keep=r.s,slot=r.slots[(C.lanes-1)/2],kx=rider.visible;rider.visible=false;
-    const was=r.slots.map(s=>s.kind);r.slots.forEach(s=>setSlot(s,null));setSlot(slot,'star');
+    const was=r.slots.map(s=>({k:s.kind,d:s.d})),sp=sparkPool.map(m=>m.visible);
+    r.slots.forEach(s=>setSlot(s,null));
+    setSlot(slot,kind,kind==='letter'?[ch||(lesson&&lesson.open()[0]||['М'])[0]]:null);
+    sparkPool.forEach(m=>{m.visible=false});
+    const half=kind==='letter'?GLYPH.height/2:.72;
     const from=-spawn+(V.grow||0),to=-4,out=[];
     for(let i=0;i<n;i++){
       r.s=from+(to-from)*i/(n-1);
       const z=Z(r.s),m=slot.mesh;
-      m.scale.setScalar(1);m.position.set(laneX(slot.lane),C.objY,z);m.rotation.y=0;
+      m.scale.setScalar(1);m.position.set(laneX(slot.lane),C.objY,z);m.rotation.set(0,0,0);
+      if(KINDS[kind].face)m.quaternion.copy(cam.quaternion);
       scene.updateMatrixWorld();
-      const F=frame(),c=F.px(laneX(slot.lane),C.objY,z),e=F.px(laneX(slot.lane)+.72,C.objY,z),rad=Math.max(1,Math.hypot(e.x-c.x,e.y-c.y));
+      const F=frame(),c=F.px(laneX(slot.lane),C.objY,z),e=F.px(laneX(slot.lane),C.objY+half,z),rad=Math.max(1,Math.hypot(e.x-c.x,e.y-c.y));
       if(!c.on)continue;
-      // the star reads if its dark outline or its gold body stands out: the better of the two against the background
+      // it reads if its dark outline or its light (gold) body stands out: the better of the two against the background
       let lo=1,hi=0;for(let a=0;a<24;a++)for(const f of [0,.3,.6,.85]){const v=F.L(c.x+Math.cos(a/24*6.283)*rad*f,c.y+Math.sin(a/24*6.283)*rad*f);lo=Math.min(lo,v);hi=Math.max(hi,v)}
       const ring=[];for(let a=0;a<24;a++)ring.push(F.L(c.x+Math.cos(a/24*6.283)*rad*1.9,c.y+Math.sin(a/24*6.283)*rad*1.9));
       const bg=med(ring);
       out.push({s:+r.s.toFixed(1),px:+rad.toFixed(1),ratio:+Math.max(ratio(lo,bg),ratio(hi,bg)).toFixed(2)});
     }
-    r.s=keep;r.slots.forEach((s,i)=>setSlot(s,was[i]));rider.visible=kx;update(0);
+    r.s=keep;r.slots.forEach((s,i)=>{setSlot(s,null);s.kind=was[i].k;s.d=was[i].d;if(s.kind){s.mesh=slotMesh(s,s.kind);s.mesh.visible=true;s.mesh.scale.setScalar(1);if(s.d)dress(THREE,s.mesh,s.d[0])}});
+    sparkPool.forEach((m,i)=>{m.visible=sp[i]});rider.visible=kx;update(0);
     return {min:out.length?Math.min(...out.map(o=>o.ratio)):0,samples:out};
   }
+  const starContrast=n=>objContrast('star',n),letterContrast=(n,ch)=>objContrast('letter',n,ch);
   function rowStats(n){
     const keep=lastLane;let st=0,two=0,empty=0;
     for(let i=0;i<n;i++){const k=rollRow().length;st+=k;if(k===2)two++;if(!k)empty++}
@@ -637,12 +753,15 @@ export function createRunner(ctx){
 
   const objects=()=>{
     const out=[];
-    for(let i=0;i<nRows;i++){const r=rows[i];for(const s of r.slots)if(s.kind&&!s.pop)out.push({kind:s.kind,lane:s.lane,s:+r.s.toFixed(2),z:+Z(r.s).toFixed(2)})}
+    for(let i=0;i<nRows;i++){const r=rows[i];for(const s of r.slots)if(s.kind&&!s.pop)out.push({kind:s.kind,lane:s.lane,s:+r.s.toFixed(2),z:+Z(r.s).toFixed(2),
+      ...(s.d?{ch:s.d[0],ok:!!(tasks&&tasks.armed===r&&tasks.target&&tasks.target[0]===s.d[0])}:{})})}
     return out.sort((a,b)=>b.s-a.s);
   };
 
   return {
     start,stop,update,render,move,
+    // F2: seconds since the current letter task first showed (the progress time while flying)
+    get taskSec(){return tasks?tasks.taskSec():0},
     get head(){return head},get headPivot(){return headPivot},get face(){return face},
     // test / debug hook (window.__g.runner)
     hook:{
@@ -654,6 +773,8 @@ export function createRunner(ctx){
       // V1
       get theme(){return themeId},occlusion,
       get bloom(){return {wanted:bloomWanted,on:bloomOn,loaded:!!THREE.UnrealBloomPass,hdr:hdrOn}},laneContrast,starContrast,
+      // F2
+      letterContrast,get letters(){return caught},get wrong(){return wrong},task:()=>tasks?tasks.info():null,get boost(){return kick()},
       layers:()=>backdrop?Object.fromEntries(backdrop.items.map(it=>[it.l.name,artSource()[it.l.name]])):null,
       art:artSource,
       closeup:k=>{closeup=k||null},
