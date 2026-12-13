@@ -102,7 +102,7 @@ try {
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000),
     'игра загрузилась: __g.letters не пуст');
   must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
-  check(await page.evaluate(() => document.querySelector('#viewBox').hidden), 'без ?dev переключателя ракурса полёта в меню нет');
+  check(await page.evaluate(() => document.querySelector('#viewBox').hidden), 'без ?dev переключателя ракурса и темы полёта в меню нет');
 
   // No bots: they move and shoot at random, which makes the run non-deterministic.
   // The choice is saved in localStorage, so it also holds for the «Найди букву» round below.
@@ -359,6 +359,12 @@ try {
   check(await page.evaluate(() => window.__g.runView === 'flee' && JSON.parse(localStorage.getItem('bukvomobil')).runView === 'flee')
     && await page.getAttribute('[data-view="flee"]', 'aria-pressed') === 'true', 'ракурс «Удираем» выбран в меню и сохранён');
   await page.click('[data-view="behind"]');
+  // V1: the flight look switch sits next to it; the choice is saved
+  must(await page.isVisible('#themeSeg'), 'с ?dev в меню есть «Тема полёта»');
+  await page.click('[data-rtheme="skyTale"]');
+  check(await page.evaluate(() => window.__g.runTheme === 'skyTale' && JSON.parse(localStorage.getItem('bukvomobil')).runTheme === 'skyTale')
+    && await page.getAttribute('[data-rtheme="skyTale"]', 'aria-pressed') === 'true', 'тема «Сказка» выбрана в меню и сохранена');
+  await page.click('[data-rtheme="sky"]');
   await page.click('#go');
 
   // F1: the broom flight — three lanes, one key press = one lane, stars, a 60 s round, back to the island.
@@ -430,20 +436,31 @@ try {
 
   // F1b: a whole round in every view. The face is seen all the time in flee and charge, clouds never show
   // through the lanes near the rider, the broom stays clear of the bottom edge.
-  const third = { behind: null, flee: 'низ', charge: 'верх' };
+  // V1: the same for the skyTale look (its own hero, backdrop layers, gold stars, Baba Yaga in flee).
+  // V1: in flee a row in the middle lane stays clear of the rider's body for ≥ 3 s (rays from the camera).
+  for (const theme of ['sky', 'skyTale']) {
+  const tag = theme === 'sky' ? '' : ' [skyTale]';
   for (const view of ['behind', 'flee', 'charge']) {
-    await page.evaluate(v => { window.__g.runView = v; window.__g.stations.enter('yaga'); }, view);
-    must(await waitFor(page, () => window.__g.runner.active, null, 4000), `${view}: полёт начался`);
-    const v0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, lead: r.lead(), speed: r.speed, box: r.riderBox() }; });
-    must(v0.view === view, `${view}: ракурс из меню применился`, v0.view);
-    check(v0.lead >= 3, `${view}: от появления ряда до героя ≥ 3 с`, `${v0.lead.toFixed(2)} с при ${v0.speed} м/с`);
-    if (view === 'flee') check(v0.box.headY < -1 / 3, 'flee: герой в нижней трети экрана', `голова на ${v0.box.headY}`);
-    if (view === 'flee') check(v0.box.heightPct > 20 && v0.box.heightPct < 30, 'flee: герой ≈ 25% высоты экрана', `${v0.box.heightPct}%, лицо ${v0.box.facePx} px`);
-    if (view === 'charge') check(v0.box.headY > 1 / 3, 'charge: герой в верхней трети экрана', `голова на ${v0.box.headY}`);
-    check(v0.box.y0 > -.85, `${view}: метла и ноги не упираются в нижний край`, `низ героя на ${v0.box.y0}`);
+    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga'); }, [view, theme]);
+    must(await waitFor(page, () => window.__g.runner.active, null, 15000), `${view}${tag}: полёт начался`);
+    const v0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, lead: r.lead(), speed: r.speed, box: r.riderBox(), occ: r.occlusion() }; });
+    must(v0.view === view && v0.theme === theme, `${view}${tag}: ракурс и тема применились`, `${v0.view} ${v0.theme}`);
+    if (view === 'flee') check(v0.occ.clear >= 3, `flee${tag}: ряд в средней полосе не закрыт героем ≥ 3 с`,
+      `виден ${v0.occ.clear} с из ${v0.occ.lead} с, закрывается героем за ${v0.occ.hiddenAt} с до него`);
+    else console.log(`  · ${view}${tag}: ряд в средней полосе виден ${v0.occ.clear} с, закрывается героем за ${v0.occ.hiddenAt} с до него`);
+    if (theme === 'skyTale') {
+      const st = await page.evaluate(() => { const r = window.__g.runner; return { layers: r.layers(), yaga: !!(r.chaser && r.chaser.userData.parts), scarf: !!r.hero.update }; });
+      check(Object.keys(st.layers || {}).length === 5 && st.scarf, `${view}${tag}: фон из 5 слоёв, герой-малыш со шарфом`, JSON.stringify(st.layers));
+      if (view === 'flee') check(st.yaga, 'flee [skyTale]: за героем гонится Баба-Яга в ступе');
+    }
+    check(v0.lead >= 3, `${view}${tag}: от появления ряда до героя ≥ 3 с`, `${v0.lead.toFixed(2)} с при ${v0.speed} м/с`);
+    if (view === 'flee') check(v0.box.headY < -1 / 3, `flee${tag}: герой в нижней трети экрана`, `голова на ${v0.box.headY}`);
+    if (view === 'flee') check(v0.box.heightPct > 20 && v0.box.heightPct < 30, `flee${tag}: герой ≈ 25% высоты экрана`, `${v0.box.heightPct}%, лицо ${v0.box.facePx} px`);
+    if (view === 'charge') check(v0.box.headY > 1 / 3, `charge${tag}: герой в верхней трети экрана`, `голова на ${v0.box.headY}`);
+    check(v0.box.y0 > -.85, `${view}${tag}: метла и ноги не упираются в нижний край`, `низ героя на ${v0.box.y0}`);
     await page.evaluate(() => window.__g.runner.tick(1.2));
     await page.waitForTimeout(900);
-    await shot(page, `runner-${view}.png`, `полёт: ракурс ${view}`);
+    await shot(page, `runner-${theme}-${view}.png`, `полёт: ракурс ${view}${tag}`);
     const run = await page.evaluate(faces => {
       const g = window.__g, r = g.runner, res = { faceBad: [], clouds: 0, low: 9, joy: false, glance: 0, n: 0 };
       let i = 0;
@@ -462,38 +479,81 @@ try {
       }
       return { ...res, phase: r.phase, t: r.t, stars: r.stars };
     }, view !== 'behind');
-    must(run.phase === 'end' && run.t === 60, `${view}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
-    check(run.stars >= 1 && run.joy, `${view}: поймал звезду — радость`, `звёзд ${run.stars}`);
-    if (view !== 'behind') check(run.faceBad.length === 0, `${view}: лицо видно весь раунд, его ничего не закрывает`,
+    must(run.phase === 'end' && run.t === 60, `${view}${tag}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
+    check(run.stars >= 1 && run.joy, `${view}${tag}: поймал звезду — радость`, `звёзд ${run.stars}`);
+    if (view !== 'behind') check(run.faceBad.length === 0, `${view}${tag}: лицо видно весь раунд, его ничего не закрывает`,
       `проверок ${run.n}, плохих ${run.faceBad.length}: ${run.faceBad.slice(0, 4).join('; ')}`);
-    if (view === 'flee') check(run.glance > .5, 'flee: герой оглядывается через плечо', `поворот головы до ${run.glance.toFixed(2)} рад`);
-    check(run.clouds === 0, `${view}: облака не попадают на полосы`, `лучей через полосы в облако: ${run.clouds}`);
-    check(run.low > -.85, `${view}: низ героя весь раунд выше нижнего края`, `${run.low}`);
+    if (view === 'flee') check(run.glance > .5, `flee${tag}: герой оглядывается через плечо`, `поворот головы до ${run.glance.toFixed(2)} рад`);
+    check(run.clouds === 0, `${view}${tag}: облака не попадают на полосы`, `лучей через полосы в облако: ${run.clouds}`);
+    check(run.low > -.85, `${view}${tag}: низ героя весь раунд выше нижнего края`, `${run.low}`);
     await page.evaluate(() => window.__g.runner.tick(.6));
-    check(await page.evaluate(() => window.__g.runner.emotion) === 'proud', `${view}: на итоге гордость`);
+    check(await page.evaluate(() => window.__g.runner.emotion) === 'proud', `${view}${tag}: на итоге гордость`);
     await page.waitForTimeout(700);
     if (view === 'charge') {
       const e = await page.evaluate(() => { const b = window.__g.runner.riderBox(), p = document.querySelector('#runEnd .panel').getBoundingClientRect();
         return { heroBottom: Math.round((1 - b.y0) / 2 * innerHeight), panelTop: Math.round(p.top) }; });
-      check(e.panelTop > e.heroBottom, 'charge: плашка итога ниже героя, гордость видна', JSON.stringify(e));
+      check(e.panelTop > e.heroBottom, `charge${tag}: плашка итога ниже героя, гордость видна`, JSON.stringify(e));
     }
-    await shot(page, `runner-${view}-end.png`, `итог: ракурс ${view}`);
+    await shot(page, `runner-${theme}-${view}-end.png`, `итог: ракурс ${view}${tag}`);
     await page.click('#runNext');
-    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}: «Дальше» вернул на остров`);
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}${tag}: «Дальше» вернул на остров`);
+  }
   }
   // narrow (portrait) screen: still three lanes on screen, the rider clear of the bottom edge, rows ≥ 3 s ahead
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const view of ['behind', 'flee', 'charge']) {
-    await page.evaluate(v => { window.__g.runView = v; window.__g.stations.enter('yaga'); }, view);
-    must(await waitFor(page, () => window.__g.runner.active, null, 4000), `${view} (узкий экран): полёт начался`);
+  for (const theme of ['sky', 'skyTale']) for (const view of ['behind', 'flee', 'charge']) {
+    const tag = theme === 'sky' ? '' : ' [skyTale]';
+    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga'); }, [view, theme]);
+    must(await waitFor(page, () => window.__g.runner.active, null, 15000), `${view}${tag} (узкий экран): полёт начался`);
     await page.waitForTimeout(500);
     const n = await page.evaluate(() => { const r = window.__g.runner; r.tick(.5); return { lead: r.lead(), box: r.riderBox(), face: r.faceVisible().ok, clouds: r.cloudHits() }; });
-    check(n.lead >= 3 && n.box.y0 > -.85 && n.clouds === 0 && (view === 'behind' || n.face), `${view} (узкий экран): ряд ≥ 3 с, герой целиком, лицо видно, облака не на полосах`, JSON.stringify(n));
-    await shot(page, `runner-${view}-narrow.png`, `полёт на узком экране: ${view}`);
+    check(n.lead >= 3 && n.box.y0 > -.85 && n.clouds === 0 && (view === 'behind' || n.face), `${view}${tag} (узкий экран): ряд ≥ 3 с, герой целиком, лицо видно, облака не на полосах`, JSON.stringify(n));
+    await shot(page, `runner-${theme}-${view}-narrow.png`, `полёт на узком экране: ${view}${tag}`);
     await page.keyboard.press('Escape');
-    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view} (узкий экран): Esc вернул на остров`);
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view}${tag} (узкий экран): Esc вернул на остров`);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  // V1: skyTale at «Красиво» (with bloom), every view: the lane ribbons stand out from the ground beside the track,
+  // a star on its way from the chaser to the rider stays readable (its dark outline or its gold against what is
+  // behind it), and seen from behind the broom keeps off the bottom edge. Contrast is the WCAG luminance ratio
+  // read from the drawn frame.
+  await page.click('#menuBtn'); await page.click('[data-gfx="1"]'); await page.click('#go');
+  for (const view of ['behind', 'flee', 'charge']) {
+    await page.evaluate(v => { window.__g.runView = v; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); }, view);
+    must(await waitFor(page, () => window.__g.runner.active, null, 15000), `${view} [skyTale, «Красиво»]: полёт начался`);
+    await waitFor(page, () => window.__g.runner.bloom.on, null, 15000);
+    const k = await page.evaluate(() => { const r = window.__g.runner; r.tick(1); return { lanes: r.laneContrast(), star: r.starContrast(8), box: r.riderBox(), bloom: r.bloom }; });
+    check(k.lanes.min >= 1.35, `${view} [skyTale]: три ленты полос видны на фоне (контраст ≥ 1,35)`,
+      `по полосам ${k.lanes.lanes.map(l => l.med).join(' / ')}, bloom ${k.bloom.on ? 'вкл' : 'выкл'}${k.bloom.hdr ? ' (HDR)' : ''}`);
+    const path = k.star.samples.map(x => `${-x.s}м:${x.ratio}`).join(' ');
+    if (view === 'flee') check(k.star.min >= 3, 'flee [skyTale]: звезда на пути от Бабы-Яги к герою контрастна (≥ 3)', path);
+    else console.log(`  · ${view} [skyTale]: контраст звезды на пути ${path}`);
+    if (view === 'behind') check(k.box.y0 > -.65, 'behind [skyTale]: метла не у нижнего края кадра', `низ героя на ${k.box.y0}`);
+    await page.waitForTimeout(500);
+    await shot(page, `runner-skyTale-${view}-nice.png`, `skyTale «Красиво»: ${view}`);
+    await page.keyboard.press('Escape');
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `${view} [skyTale, «Красиво»]: Esc вернул на остров`);
+  }
+  // V1: bloom (glow) in skyTale — on at «Красиво», off at «Быстро»; sky never uses it
+  for (const [gfx, want] of [['1', true], ['0', false]]) {
+    await page.click('#menuBtn'); await page.click(`[data-gfx="${gfx}"]`); await page.click('#go');
+    await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); });
+    must(await waitFor(page, () => window.__g.runner.active, null, 15000), `bloom: полёт начался (графика ${gfx})`);
+    const ok = await waitFor(page, w => { const b = window.__g.runner.bloom; return b.on === w && b.wanted === w; }, want, 15000);
+    check(ok, want ? 'skyTale, «Красиво»: свечение (bloom) включено' : 'skyTale, «Быстро»: свечения нет',
+      JSON.stringify(await page.evaluate(() => window.__g.runner.bloom)));
+    if (want) { await page.waitForTimeout(600); await shot(page, 'runner-skyTale-bloom.png', 'skyTale с bloom'); }
+    await page.keyboard.press('Escape');
+    must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), `bloom: Esc вернул на остров (графика ${gfx})`);
+  }
+  await page.evaluate(() => { window.__g.runTheme = 'sky'; window.__g.stations.enter('yaga'); });
+  must(await waitFor(page, () => window.__g.runner.active, null, 15000), 'sky: полёт начался');
+  await page.evaluate(() => { const r = window.__g.runner; r.tick(.1); });
+  await page.waitForTimeout(300);
+  check(await page.evaluate(() => !window.__g.runner.bloom.wanted && window.__g.runner.layers() === null), 'sky: без bloom и без слоёв, как в F1b');
+  await page.keyboard.press('Escape');
+  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), 'sky: Esc вернул на остров');
+  await page.click('#menuBtn'); await page.click('[data-gfx="auto"]'); await page.click('#go');
   // «Найди букву» has no stations even with ?dev.
   await page.click('#menuBtn');
   await page.click('[data-mode="find"]');
@@ -508,6 +568,20 @@ try {
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?view=charge');
   check(await page.evaluate(() => window.__g.runView) === 'charge' && await page.getAttribute('[data-view="charge"]', 'aria-pressed') === 'true',
     '?view=charge выбрал ракурс «Атакуем»');
+
+  // V1: a picture listed in assets/runner/skyTale/layers.json replaces the painted layer (served here by a route)
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } });
+  await page.route('**/assets/runner/skyTale/layers.json*', r => r.fulfill({ contentType: 'application/json', body: '{"layers":["sky"]}' }));
+  await page.route('**/assets/runner/skyTale/sky.png*', r => r.fulfill({ contentType: 'image/png', body: png }));
+  await page.goto(url + '&dev&theme=skyTale');
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?theme=skyTale');
+  check(await page.evaluate(() => window.__g.runTheme) === 'skyTale', '?theme=skyTale выбрал тему «Сказка»');
+  await page.click('#go');
+  await page.evaluate(() => window.__g.stations.enter('yaga'));
+  must(await waitFor(page, () => window.__g.runner.active, null, 15000), 'skyTale: полёт начался');
+  check(await waitFor(page, () => { const l = window.__g.runner.layers(); return l && l.sky === 'image' && l.ground === 'canvas'; }, null, 10000),
+    'картинка из layers.json заменила слой sky, остальные нарисованы кодом', JSON.stringify(await page.evaluate(() => window.__g.runner.layers())));
+  await page.unroute('**/assets/runner/skyTale/layers.json*'); await page.unroute('**/assets/runner/skyTale/sky.png*');
 
   await page.waitForTimeout(1400);
 } catch (e) {

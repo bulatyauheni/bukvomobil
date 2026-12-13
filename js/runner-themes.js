@@ -33,7 +33,14 @@
 //   scale    the rider's size (a far camera needs a bigger rider to show the face)
 //   headTilt head pitch, rad (+ = looks up), so the face looks at a high camera
 //   glance   {every:[min,max] s, dur s, yaw rad} — the rider looks over the shoulder now and then
-//   chaser   (THREE) → Object3D at the horizon behind the rider (placeholder of the pursuer); null = none
+//   chaser   {make:(THREE) → Object3D, at:[x,y,z]} at the horizon behind the rider; null = none.
+//            The object may have userData.update(dt, t) for its own animation.
+//
+// V1 adds optional theme fields (the skyTale theme uses them; sky has none and looks as in F1b):
+//   hero     'classic' (default) | 'tale' — see js/runner-hero.js
+//   layers   the layered backdrop instead of the bgTop/bgBottom gradient — see js/runner-backdrop.js
+//   gold     true: stars (and F2 letters) are toon gold with a dark outline (js/runner-toon.js)
+//   bloom    {strength, radius, threshold} — glow on the Nice and Super graphics levels; null/absent = never
 
 // the pursuer placeholder: a dark storm cloud low over the horizon (no fog: it is far but must read dark)
 function stormCloud(THREE){
@@ -46,6 +53,9 @@ function stormCloud(THREE){
   for(const s of [-1,1]){const e=new THREE.Mesh(geo,eye);e.position.set(s*2.6,.8,6.9);e.scale.set(1.1,.6,.4);g.add(e)}
   return g;
 }
+
+import {makeYaga} from './runner-toon.js?v=dev';
+import {artTexture} from './runner-backdrop.js?v=dev';
 
 export const VIEWS={
   // as in F1: the camera behind and above, the rider's back to us, rows out of the fog
@@ -91,6 +101,52 @@ export const RUNNER_THEMES={
         const side=rnd()<.5?-1:1,wide=rnd()<.35;
         o.position.set(side*(wide?16+rnd()*40:rnd()*30),wide?-10-rnd()*8:-18-rnd()*8,z);   // under the lanes; the engine keeps them off the lanes
         const s=.9+rnd()*1.1;o.scale.set(s,s,s);o.rotation.y=rnd()*Math.PI;
+      },
+    },
+  },
+
+  /* V1: the fairy-tale sky — warm light, golden haze, fluffy clouds, fields and a river far below,
+     a toon kid with a scarf, gold stars with a dark outline, a mischievous Baba Yaga chasing in flee. */
+  skyTale:{
+    bgTop:'#4f8fd8',bgBottom:'#cfc0a2',
+    fog:{color:0xcfc0a2,near:45,far:110},
+    // the lanes: three glowing ribbons of soft cloud (the painted 'trail'), flowing with the rows; glow > 1 shines under bloom
+    track:{y:-.5,color:0xffffff,opacity:.85,mark:0xffd24a,markOpacity:.75,tex:'trail',tile:16,width:2.3,glow:[1.07,1.03,.9]},
+    light:{sky:0xfff1dc,ground:0x8fa3c8,hemi:.5,sun:0xffe2b4,sunI:.72,sunPos:[5,12,8]},
+    hero:'tale',gold:true,
+    // only what is brighter than the threshold glows: the sun, gold, lightning; clouds stay just under it
+    // HDR (WebGL2): only colours above white glow (hdrThreshold); without float buffers the old threshold on the clamped picture
+    bloom:{strength:.4,radius:.3,threshold:.93,hdrThreshold:1},
+    layers:{dir:'assets/runner/skyTale/',haze:0xcfc0a2,list:[
+      {name:'sky',kind:'background'},
+      // the ground reaches far towards the horizon; the haze never hides it fully (hazeMax), so no blank band
+      {name:'ground',kind:'floor',y:-120,z:-700,size:[5000,1600],tile:[420,840],speed:.12,haze:[100,1450],hazeMax:.85,alpha:false,order:-4},
+      // the horizon bank sits low and see-through, so no white wall stands in the middle of the screen
+      {name:'horizon',kind:'wall',z:-1480,y:[-1000,-60],w:7400,tile:3700,speed:.001,opacity:.85,order:-3},
+      {name:'clouds-far',kind:'floor',y:-32,z:-110,size:[700,420],tile:[180,180],speed:.3,haze:[90,300],clear:true,opacity:.75,order:-2},
+      {name:'clouds-near',kind:'floor',y:-15,z:-90,size:[500,380],tile:[120,120],speed:.6,haze:[60,230],clear:true,opacity:.8,order:-1},
+    ]},
+    views:{...VIEWS,flee:{...VIEWS.flee,chaser:{make:makeYaga,at:[0,-1,-100]}}},
+    scenery:{
+      count:[10,20,30],
+      speed:.8,
+      // a fluffy cloud: 2–3 soft sprites of the painted puff, slightly overlapping
+      make(THREE,rnd){
+        if(!this._mat)this._mat=new THREE.SpriteMaterial({map:artTexture(THREE,'puff'),transparent:true,depthWrite:false});
+        const g=new THREE.Group(),n=2+Math.floor(rnd()*2);let r=0;
+        for(let i=0;i<n;i++){
+          const sp=new THREE.Sprite(this._mat),w=7+rnd()*6;sp.scale.set(w,w*.62,1);
+          sp.position.set((i-(n-1)/2)*w*.55+(rnd()-.5)*2,rnd()*1.5,rnd()*2-1);g.add(sp);
+          r=Math.max(r,Math.abs(sp.position.x)+w/2,Math.abs(sp.position.z)+w/2);
+        }
+        // bounds for keepClear: a camera-facing sprite tilts with the camera, so count its full size every way
+        g.userData.b={r,lo:-r*.7,hi:r*.7};
+        return g;
+      },
+      place(o,rnd,z){
+        const side=rnd()<.5?-1:1,wide=rnd()<.35;
+        o.position.set(side*(wide?16+rnd()*40:rnd()*30),wide?-9-rnd()*8:-17-rnd()*8,z);
+        const s=.8+rnd()*.9;o.scale.set(s,s,s);
       },
     },
   },
