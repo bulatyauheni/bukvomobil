@@ -27,11 +27,12 @@ const SKIN='#f2c29b';
    to the chin. u grows to the viewer's right, v from the top: the canvas is not mirrored. */
 export const FACE_CAP={phi:2.2,theta0:1.2,theta:1.65};
 
-export function createFace(THREE,r){
+/* opts.ramp (V1): a toon light ramp — the face is shaded in steps like a toon head; default Lambert */
+export function createFace(THREE,r,opts={}){
   const S=128,cv=document.createElement('canvas');cv.width=cv.height=S;
   const g=cv.getContext('2d');
   const tex=new THREE.CanvasTexture(cv);
-  const mat=new THREE.MeshLambertMaterial({map:tex});
+  const mat=opts.ramp?new THREE.MeshToonMaterial({map:tex,gradientMap:opts.ramp}):new THREE.MeshLambertMaterial({map:tex});
   const C=FACE_CAP;
   // nose is −z: phi = 3π/2 points there in SphereGeometry
   const geo=new THREE.SphereGeometry(r,24,16,1.5*Math.PI-C.phi/2,C.phi,C.theta0,C.theta);
