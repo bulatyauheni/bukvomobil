@@ -19,7 +19,7 @@
 /* Each station is one data row. `at` is in the place's own frame (x right, z toward its road),
    so the circle stays in front of the place wherever the island generator put it. */
 export const STATIONS_LIST=[
-  {id:'yaga',pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',ask:'st_yaga_ask',mode:'broom',dev:true},
+  {id:'yaga',pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',ask:'st_yaga_ask',mode:'broom'},   // F2: open to everyone
 ];
 
 const R=3.5,          // circle radius, m (car centre inside = in the circle)

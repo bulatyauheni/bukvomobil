@@ -143,8 +143,8 @@ try {
   must(await page.evaluate(() => Object.keys(window.__g.progress.data.ru).length + Object.keys(window.__g.progress.data.en).length === 0),
     'в «Катаемся» статистика букв не пишется');
 
-  // H1: without ?dev the station circle is hidden, but the new hut on chicken legs stands where the swamp hut was.
-  must(await page.evaluate(() => window.__g.stations.list.every(s => !s.visible)), 'без ?dev круга станции нет');
+  // F2 (release): the station circle by the hut on chicken legs is there without ?dev too (the flight itself is tested below).
+  must(await page.evaluate(() => window.__g.stations.list[0].visible), 'без ?dev в «Катаемся» круг у избушки виден');
   await hutShots(page, 'hut-near.png', 'hut-far.png');
 
   // «Найди букву»: the compass shows after the hint button is pressed.
@@ -287,6 +287,126 @@ try {
   await page.click('#trailBtn');
   must(await page.evaluate(() => JSON.parse(localStorage.getItem('bukvomobil')).trail === true), 'след снова включён и сохранён');
 
+  // F2: letters in flight, as players get it (no ?dev): the circle launches the flight in the flee view and the
+  // skyTale look; the voice asks a letter, the right one counts as a find, a wrong one as a mix-up, a missed row
+  // repeats the task; a letter opened in flight gets the island's party; the round ends with «Поймано букв: N».
+  await page.evaluate(() => window.__g.progress.reset());
+  await page.click('[data-mode="free"]');
+  await page.click('#go');
+  must(await waitFor(page, () => window.__g.stations.list[0].visible, null, 3000), 'F2: без ?dev круг у избушки виден');
+  await page.evaluate(() => {
+    window.__spoken.length = 0;
+    const g = window.__g, s = g.stations.list[0]; Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap();
+    for (let t = 0; t < 2.3 && g.stations.info().phase === 'idle'; t += .05) g.stations.tick(.05);
+  });
+  must(await waitFor(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 15000), 'F2: без ?dev 2 с в круге запускают полёт');
+  const f0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, task: r.task(), objs: r.objects.filter(o => o.kind === 'letter'), open: window.__g.learn.open, spoken: [...window.__spoken] }; });
+  check(f0.view === 'flee' && f0.theme === 'skyTale', 'F2: по умолчанию ракурс «Удираем» и тема «Сказка»', `${f0.view} ${f0.theme}`);
+  const tEntry = await page.evaluate(k => window.__g.letters.find(L => L.d[0] === k).d, f0.task.target);
+  check(f0.open.includes(f0.task.target) && f0.spoken.includes(`Лови ${tEntry[1]}!`), `F2: задание объявлено голосом: «Лови ${tEntry[1]}!»`, JSON.stringify(f0.spoken));
+  const lanes0 = f0.objs.map(o => o.lane);
+  check(f0.objs.length >= 2 && f0.objs.length <= 3 && f0.objs.filter(o => o.ok).length === 1 && new Set(lanes0).size === lanes0.length
+    && f0.objs.every(o => f0.open.includes(o.ch)), 'F2: ряд-задание — 1 верная и 1–2 обманки из открытых букв, в разных полосах', JSON.stringify(f0.objs));
+  check(await page.isVisible('#runAsk') && await page.textContent('#runAskL') === f0.task.target, 'F2: загаданная буква на экране («Лови …»)');
+  // fly the armed row: into the right letter, a wrong one or an empty lane. Returns what happened.
+  const flyRow = (pg, want) => pg.evaluate(want => {
+    const g = window.__g, r = g.runner, rec = () => { const t = r.task(); return { right: t.right, wrong: t.wrong, missed: t.missed }; };
+    for (let i = 0; i < 600; i++) {
+      const tk = r.task(), row = r.objects.filter(o => o.kind === 'letter' && o.s === tk.armedS);
+      if (tk.armedS !== null && row.length) {
+        let lane = null;
+        if (want === 'right') lane = row.find(o => o.ok).lane;
+        else if (want === 'wrong') lane = row.find(o => !o.ok).lane;
+        else { const used = row.map(o => o.lane); lane = [-1, 0, 1].find(l => !used.includes(l)); if (lane === undefined) lane = row.find(o => o.ok).lane; }
+        const skipping = want === 'missed' && row.length === 3;   // no empty lane here: take the right one and wait for the next row
+        if (lane !== r.lane) r.move(Math.sign(lane - r.lane));
+        const before = rec(), target = tk.target;
+        r.tick(.05);
+        const after = rec();
+        if (JSON.stringify(after) !== JSON.stringify(before) && !skipping) {
+          return { before, after, target, asked: r.task().target, emotion: r.emotion, spoken: window.__spoken.slice(-3), log: r.task().log.slice(-1)[0] };
+        }
+      } else r.tick(.05);
+    }
+    return null;
+  }, want);
+  const prOf = k => page.evaluate(k => JSON.parse(JSON.stringify(window.__g.progress.data.ru[k] || null)), k);
+  // right
+  const k1 = f0.task.target, p1 = await prOf(k1);
+  const rightF = await flyRow(page, 'right');
+  must(rightF && rightF.after.right === rightF.before.right + 1, 'F2: верная буква поймана', JSON.stringify(rightF));
+  check(rightF.emotion === 'joy', 'F2: верная буква — эмоция «радость»', rightF.emotion);
+  const p1b = await prOf(k1);
+  check(p1b.f === p1.f + 1 && p1b.by.flight.f === (p1.by.flight ? p1.by.flight.f : 0) + 1, 'F2: верная буква → found в progress (с первой попытки, источник «полёт»)', JSON.stringify(p1b));
+  check(await waitFor(page, () => { const l = window.__g.runner.task().log.slice(-1)[0]; return l.why === 'right' && window.__spoken.some(t => t.startsWith('Лови ')); }, null, 3000),
+    'F2: после верной — следующее задание голосом', JSON.stringify(await page.evaluate(() => window.__g.runner.task().log.slice(-2))));
+  check(await page.evaluate(() => window.__g.runner.boost > 0), 'F2: после верной буквы — короткое ускорение');
+  // wrong
+  const k2 = await page.evaluate(() => window.__g.runner.task().target), p2 = await prOf(k2);
+  const wrongF = await flyRow(page, 'wrong');
+  must(wrongF && wrongF.after.wrong === wrongF.before.wrong + 1, 'F2: влетели в неверную букву', JSON.stringify(wrongF));
+  check(wrongF.emotion === 'oops', 'F2: неверная буква — эмоция «ой!»', wrongF.emotion);
+  await page.evaluate(() => { window.__g.runner.tick(.25); window.__g.runner.closeup('hero'); });
+  await page.waitForTimeout(400);
+  await shot(page, 'runner-oops.png', 'эмоция «ой!» крупно');
+  await page.evaluate(() => window.__g.runner.closeup(null));
+  const p2b = await prOf(k2), wd = wrongF.spoken.find(t => t.startsWith('Это '));
+  check(p2b.e === p2.e + 1 && Object.values(p2b.c).reduce((a, b) => a + b, 0) === Object.values(p2.c).reduce((a, b) => a + b, 0) + 1 && p2b.by.flight.e >= 1,
+    'F2: неверная буква → miss в progress (ошибка и путаница, источник «полёт»)', JSON.stringify(p2b));
+  check(!!wd && / А нам .+!$/.test(wd), 'F2: голос «Это … А нам …!»', JSON.stringify(wrongF.spoken));
+  check(wrongF.asked === k2, 'F2: после неверной задание то же');
+  // a row flies by and nothing is caught: the task is repeated
+  const miss = await flyRow(page, 'missed');
+  must(miss && miss.after.missed === miss.before.missed + 1, 'F2: ряд пролетел, никто не пойман', JSON.stringify(miss));
+  check(miss.asked === miss.target && miss.spoken.some(t => t.startsWith('Ещё раз! Лови ')), 'F2: задание повторилось, голос напомнил', JSON.stringify(miss.spoken));
+  check(await waitFor(page, k => { const t = window.__g.runner.task(); return t.armedS !== null && t.target === k && t.log.slice(-1)[0].why === 'missed'; }, miss.target, 3000) ||
+    await page.evaluate(k => { const r = window.__g.runner; for (let i = 0; i < 80; i++) { r.tick(.05); const t = r.task(); if (t.log.slice(-1)[0].why === 'missed') return t.target === k; } return false; }, miss.target),
+    'F2: следующий ряд-задание — с той же буквой');
+  // a letter opened during the flight: the island's party, and it is asked next
+  const nl = await page.evaluate(() => window.__g.learn.unlockNext());
+  await page.evaluate(() => { window.__spoken.length = 0; });
+  const r3 = await flyRow(page, 'right');
+  must(r3 && r3.asked === nl[0], `F2: открытая в полёте буква «${nl && nl[0]}» загадана следующей`, JSON.stringify(r3));
+  check(await waitFor(page, n => window.__spoken.some(t => t === `Новая буква! Лови ${n}!`), nl[1], 3000), 'F2: голос «Новая буква! Лови …!»', JSON.stringify(await page.evaluate(() => window.__spoken)));
+  check(await page.evaluate(() => { const c = document.querySelector('#card'); return c.classList.contains('on') && c.textContent.includes('Новая буква!') && getComputedStyle(c).opacity !== '0'; }),
+    'F2: карточка «Новая буква!» прямо в полёте');
+  await page.waitForTimeout(300);
+  await shot(page, 'runner-newletter.png', 'новая буква в полёте');
+  // the rest of the round on autopilot (right letters, stars on the way): ≥ 10 tasks in 60 s, every one shown ≥ 3 s ahead
+  const fr = await page.evaluate(() => {
+    const r = window.__g.runner;
+    for (let i = 0; i < 1400 && r.active; i++) {
+      const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS);
+      if (o && o.lane !== r.lane) r.move(Math.sign(o.lane - r.lane));
+      r.tick(.05);
+    }
+    return { phase: r.phase, t: r.t, letters: r.letters, stars: r.stars, task: r.task() };
+  });
+  must(fr.phase === 'end' && fr.t === 60, 'F2: раунд кончился через 60 с', JSON.stringify({ phase: fr.phase, t: fr.t }));
+  check(fr.task.asked >= 10, 'F2: за 60 с раунда не меньше 10 заданий', `заданий ${fr.task.asked}, поймано ${fr.letters}`);
+  check(fr.task.minShow >= 3, 'F2: буквы ряда-задания появляются ≥ 3 с до героя', `минимум ${fr.task.minShow.toFixed(2)} с`);
+  const endT = await page.textContent('#runEndTxt');
+  check(endT === `Поймано букв: ${fr.letters}` && await page.textContent('#runEndStars') === `⭐ Звёзд: ${fr.stars}`, 'F2: итог «Поймано букв: N» и звёзды', endT);
+  check(await waitFor(page, n => window.__spoken.some(t => t.startsWith(`Молодец! Ты поймал ${n} `)), fr.letters, 3000), 'F2: итог голосом «Молодец! Ты поймал N букв…»',
+    JSON.stringify(await page.evaluate(() => window.__spoken.slice(-2))));
+  check(!(await page.isVisible('#runAsk')), 'F2: на итоге плашки «Лови» нет');
+  await page.waitForTimeout(600);
+  await shot(page, 'runner-letters-end.png', 'итог раунда с буквами');
+  await page.click('#runNext');
+  must(await waitFor(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#runner').hidden, null, 3000), 'F2: «Дальше» вернул на остров');
+  // after the flight «Катаемся» writes nothing again; the P table splits the counts by source
+  const pn = await page.evaluate(() => JSON.stringify(window.__g.progress.data));
+  await page.evaluate(() => { const g = window.__g, i = g.letters.findIndex(L => L.state === 'idle'); g.hit(i, 0, 1); });
+  check(await page.evaluate(() => JSON.stringify(window.__g.progress.data)) === pn, 'F2: после полёта «Катаемся» снова не пишет статистику');
+  await page.evaluate(() => window.__g.progress.toggle());
+  check(await page.evaluate(() => { const t = document.querySelector('#progressDbg').textContent; return t.includes('остров: пок/усп/ош') && t.includes('полёт: пок/усп/ош'); }), 'F2: в таблице по P счётчики острова и полёта');
+  await elShot(page, '#progressDbg', 'progress-table.png', 'таблица по P с источниками');
+  await page.evaluate(() => window.__g.progress.toggle());
+  // without ?dev the view and look stay fixed whatever the URL says
+  await page.goto(url + '&view=charge&theme=sky');
+  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?view=charge без ?dev');
+  check(await page.evaluate(() => window.__g.runView === 'flee' && window.__g.runTheme === 'skyTale'), 'F2: без ?dev ?view= и ?theme= не действуют: «Удираем», «Сказка»');
+
   // H1: stations, with ?dev. The circle by the hut on chicken legs opens the broom flight (F1; a placeholder without ?dev).
   await page.goto(url + '&dev');
   must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, 30000), 'игра загрузилась с ?dev');
@@ -397,7 +517,7 @@ try {
   // steer into the nearest star's lane and fly into it
   const got = await page.evaluate(() => {
     const r = window.__g.runner;
-    for (let i = 0; i < 200 && r.stars === 0; i++) {
+    for (let i = 0; i < 1000 && r.stars === 0; i++) {   // F2: stars are rarer bonuses between task rows
       const s = r.objects.find(o => o.kind === 'star' && o.s < -2);
       if (s && s.lane !== r.lane) r.move(Math.sign(s.lane - r.lane));
       r.tick(.05);
@@ -407,12 +527,12 @@ try {
   must(got.stars >= 1, 'собрали звезду', JSON.stringify(got));
   check(await page.textContent('#runN') === String(got.stars), 'счётчик звёзд на экране', await page.textContent('#runN'));
   // the rest of the round in game time
-  const fin = await page.evaluate(() => { const r = window.__g.runner; for (let i = 0; i < 1400 && r.active; i++) r.tick(.05); return { phase: r.phase, t: r.t, stars: r.stars }; });
+  const fin = await page.evaluate(() => { const r = window.__g.runner; for (let i = 0; i < 1400 && r.active; i++) r.tick(.05); return { phase: r.phase, t: r.t, stars: r.stars, letters: r.letters }; });
   must(fin.phase === 'end' && fin.t === 60, 'раунд кончился через 60 с', JSON.stringify(fin));
   const endTxt = await page.textContent('#runEndTxt');
-  check(endTxt === `Собрано звёзд: ${fin.stars}`, 'итог «Собрано звёзд: N»', endTxt);
-  check(await page.evaluate(() => window.__spoken.some(t => /^Молодец! Ты собрал \d+ (звёзд|звезд[уы])!$/.test(t))), 'голос: «Молодец! Ты собрал N звёзд!»',
-    JSON.stringify(await page.evaluate(() => window.__spoken)));
+  check(endTxt === `Поймано букв: ${fin.letters}` && await page.textContent('#runEndStars') === `⭐ Звёзд: ${fin.stars}`, 'итог «Поймано букв: N» и звёзды', endTxt);
+  check(await page.evaluate(() => window.__spoken.some(t => /^Молодец! Ты поймал \d+ (букв[уы]?)( и собрал \d+ (звёзд|звезд[уы]))?!$/.test(t))), 'голос: «Молодец! Ты поймал N букв и собрал K звёзд!»',
+    JSON.stringify(await page.evaluate(() => window.__spoken.slice(-3))));
   await page.waitForTimeout(600);
   await shot(page, 'runner-end.png', 'итог раунда');
   await page.click('#runNext');
@@ -430,9 +550,9 @@ try {
   await page.evaluate(() => { const r = window.__g.runner; while (r.active) r.tick(.05); for (let i = 0; i < 150; i++) r.tick(.05); });
   check(await waitFor(page, () => window.__g.stations.info().phase === 'idle', null, 3000), 'итог сам вернул на остров через 8 с');
 
-  // F1b: stars are rarer — one star every two rows on average.
+  // F2: between task rows a row holds a bonus star a third of the time (F1b had one star every two rows on every row).
   const rs = await page.evaluate(() => window.__g.runner.rowStats(6000));
-  check(rs.perRow > .46 && rs.perRow < .54, 'в среднем 1 звезда на 2 ряда', JSON.stringify(rs));
+  check(rs.perRow > .31 && rs.perRow < .39 && rs.two === 0, 'между рядами-заданиями редкие звёзды: ≈ 0,35 на ряд', JSON.stringify(rs));
 
   // F1b: a whole round in every view. The face is seen all the time in flee and charge, clouds never show
   // through the lanes near the rider, the broom stays clear of the bottom edge.
@@ -458,18 +578,23 @@ try {
     if (view === 'flee') check(v0.box.heightPct > 20 && v0.box.heightPct < 30, `flee${tag}: герой ≈ 25% высоты экрана`, `${v0.box.heightPct}%, лицо ${v0.box.facePx} px`);
     if (view === 'charge') check(v0.box.headY > 1 / 3, `charge${tag}: герой в верхней трети экрана`, `голова на ${v0.box.headY}`);
     check(v0.box.y0 > -.85, `${view}${tag}: метла и ноги не упираются в нижний край`, `низ героя на ${v0.box.y0}`);
-    await page.evaluate(() => window.__g.runner.tick(1.2));
+    // F2: the shot shows the task row with its letters on the way to the rider
+    await page.evaluate(() => { const r = window.__g.runner; for (let i = 0; i < 200; i++) { const t = r.task(); if (t.armedS !== null && t.armedS > -r.speed * 2.2) break; r.tick(.05); } });
     await page.waitForTimeout(900);
-    await shot(page, `runner-${theme}-${view}.png`, `полёт: ракурс ${view}${tag}`);
+    await shot(page, `runner-${theme}-${view}.png`, `полёт: ракурс ${view}${tag}, ряд-задание`);
+    const lc = await page.evaluate(() => window.__g.runner.letterContrast(8));
+    check(lc.min >= 3, `${view}${tag}: буква на пути к герою контрастна к фону (≥ 3)`, lc.samples.map(x => `${-x.s}м:${x.ratio}`).join(' '));
     const run = await page.evaluate(faces => {
       const g = window.__g, r = g.runner, res = { faceBad: [], clouds: 0, low: 9, joy: false, glance: 0, n: 0 };
       let i = 0;
       while (r.active && i < 2000) {
-        const s = r.objects.find(o => o.kind === 'star' && o.s < -2);
-        if (s && s.lane !== r.lane && r.stars < 3) r.move(Math.sign(s.lane - r.lane));
-        const before = r.stars;
+        // F2: fly at the right letter of the task row; at a star now and then
+        const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS), s = r.objects.find(o => o.kind === 'star' && o.s < -2);
+        const go = s && r.stars < 2 && (!o || s.s > o.s) ? s : o;
+        if (go && go.lane !== r.lane) r.move(Math.sign(go.lane - r.lane));
+        const before = r.stars + r.letters;
         r.tick(.05); i++;
-        if (r.stars > before && r.emotion === 'joy') res.joy = true;
+        if (r.stars + r.letters > before && r.emotion === 'joy') res.joy = true;
         res.glance = Math.max(res.glance, Math.abs(g.RUNNER.headPivot.rotation.y));
         if (i % 5 === 0) {
           res.n++;
@@ -477,10 +602,11 @@ try {
           if (i % 10 === 0) { res.clouds += r.cloudHits(); res.low = Math.min(res.low, r.riderBox().y0); }
         }
       }
-      return { ...res, phase: r.phase, t: r.t, stars: r.stars };
+      return { ...res, phase: r.phase, t: r.t, stars: r.stars, letters: r.letters, asked: r.task().asked, minShow: r.task().minShow };
     }, view !== 'behind');
     must(run.phase === 'end' && run.t === 60, `${view}${tag}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
-    check(run.stars >= 1 && run.joy, `${view}${tag}: поймал звезду — радость`, `звёзд ${run.stars}`);
+    check(run.letters >= 1 && run.joy, `${view}${tag}: поймал букву или звезду — радость`, `букв ${run.letters}, звёзд ${run.stars}`);
+    check(run.asked >= 10 && run.minShow >= 3, `${view}${tag}: ≥ 10 заданий за раунд, буквы появляются ≥ 3 с до героя`, `заданий ${run.asked}, минимум ${run.minShow.toFixed(2)} с`);
     if (view !== 'behind') check(run.faceBad.length === 0, `${view}${tag}: лицо видно весь раунд, его ничего не закрывает`,
       `проверок ${run.n}, плохих ${run.faceBad.length}: ${run.faceBad.slice(0, 4).join('; ')}`);
     if (view === 'flee') check(run.glance > .5, `flee${tag}: герой оглядывается через плечо`, `поворот головы до ${run.glance.toFixed(2)} рад`);

@@ -57,6 +57,14 @@ export function createLearn(ctx){
     for(let i=0;i<list.length;i++){r-=w[i];if(r<0)return list[i]}
     return list[list.length-1];
   }
+  /* F2: the next letter to ask in flight — a just-opened letter first (takeNew), otherwise a weighted pick among
+     the open letters, not the previous one again. Only composes the rules above. → {d, fresh} or null */
+  function pickTarget(prev){
+    if(!ctx.active)return null;
+    const nw=takeNew();if(nw)return {d:nw,fresh:true};
+    const keys=openKeys(),pool=keys.filter(k=>keys.length<2||!prev||k!==prev[0]).map(k=>({d:entry(k)})).filter(L=>L.d);
+    return pool.length?{d:pickWeighted(pool).d,fresh:false}:null;
+  }
   /* the open letter the child most often rams instead of d, or null */
   function decoy(d){
     if(!ctx.active||!d)return null;
@@ -87,7 +95,7 @@ export function createLearn(ctx){
     const r=P.rec(ctx.lang,k);r.b=Math.max(0,Math.min(2,b|0));r.k=0;P.save();
   }
 
-  return {cfg:CFG,allowed,takeNew,pickWeighted,decoy,found,miss,unlockNext,setBox,
+  return {cfg:CFG,allowed,takeNew,pickWeighted,pickTarget,decoy,found,miss,unlockNext,setBox,
     get open(){return openKeys()},get total(){return order().length},
     boxes:()=>Object.fromEntries(openKeys().map(k=>[k,box(k)]))};
 }
