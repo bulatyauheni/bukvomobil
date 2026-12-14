@@ -49,7 +49,7 @@ jobs:
       - name: Build _site
         run: |
           rsync -a --prune-empty-dirs \
-            --exclude=.git --exclude=.github --exclude=.gitignore --exclude=node_modules --exclude=tests \
+            --exclude=.git --exclude=.github --exclude=.gitignore --exclude=node_modules --exclude=tests --exclude=tools \
             --exclude=package.json --exclude=package-lock.json --exclude=CLAUDE.md --exclude='*.md' \
             --exclude=_site \
             ./ _site/

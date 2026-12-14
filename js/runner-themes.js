@@ -55,7 +55,7 @@ function stormCloud(THREE){
 }
 
 import {makeYaga} from './runner-toon.js?v=dev';
-import {artTexture} from './runner-backdrop.js?v=dev';
+import {artTexture,PUFFS} from './runner-backdrop.js?v=dev';
 
 export const VIEWS={
   // as in F1: the camera behind and above, the rider's back to us, rows out of the fog
@@ -130,17 +130,19 @@ export const RUNNER_THEMES={
     scenery:{
       count:[10,20,30],
       speed:.8,
-      // a fluffy cloud: 2–3 soft sprites of the painted puff, slightly overlapping
+      // a cloud: one whole-cloud sprite (PUFFS: pictures from layers.json, else the painted puff), sometimes two
+      // slightly overlapping; every sprite has the 512×320 cell's aspect, so its size never depends on the picture
       make(THREE,rnd){
-        if(!this._mat)this._mat=new THREE.SpriteMaterial({map:artTexture(THREE,'puff'),transparent:true,depthWrite:false});
-        const g=new THREE.Group(),n=2+Math.floor(rnd()*2);let r=0;
+        if(!this._mats)this._mats=PUFFS.map(n=>new THREE.SpriteMaterial({map:artTexture(THREE,n),transparent:true,depthWrite:false}));
+        const g=new THREE.Group(),n=rnd()<.3?2:1;let r=0,lo=0,hi=0;
         for(let i=0;i<n;i++){
-          const sp=new THREE.Sprite(this._mat),w=7+rnd()*6;sp.scale.set(w,w*.62,1);
+          const sp=new THREE.Sprite(this._mats[Math.floor(rnd()*this._mats.length)]),w=11+rnd()*7;sp.scale.set(w,w*.625,1);
           sp.position.set((i-(n-1)/2)*w*.55+(rnd()-.5)*2,rnd()*1.5,rnd()*2-1);g.add(sp);
           r=Math.max(r,Math.abs(sp.position.x)+w/2,Math.abs(sp.position.z)+w/2);
+          lo=Math.min(lo,sp.position.y-w/2);hi=Math.max(hi,sp.position.y+w/2);
         }
         // bounds for keepClear: a camera-facing sprite tilts with the camera, so count its full size every way
-        g.userData.b={r,lo:-r*.7,hi:r*.7};
+        g.userData.b={r,lo,hi};
         return g;
       },
       place(o,rnd,z){

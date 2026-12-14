@@ -14,7 +14,7 @@
 //        while |x| < cx + (W + cx)·(h − y)/(h − trackY)).
 //   {name, kind:'wall', z, y:[bottom,top], w, speed}  an upright backdrop far away (the horizon cloud bank)
 //
-// Painted art is also available to theme code by name: artTexture(THREE, 'puff') (the scenery clouds).
+// Painted art is also available to theme code by name: artTexture(THREE, 'puff-1') (the scenery clouds, PUFFS).
 
 const PAINT={};
 const ART={},SRC={};
@@ -33,11 +33,13 @@ export const artSource=()=>({...SRC});
 const LOADED={};
 export function loadOverrides(THREE,dir){
   if(LOADED[dir])return LOADED[dir];
-  return LOADED[dir]=fetch(dir+'layers.json?v=dev').then(r=>r.ok?r.json():{layers:[]}).catch(()=>({layers:[]})).then(j=>Promise.all((j.layers||[]).filter(n=>PAINT[n]).map(n=>new Promise(ok=>{
-    const img=new Image();
+  // an entry is a file name ("sky.webp"); without an extension it means <name>.png
+  const file=e=>/\.(png|jpe?g|webp)$/i.test(e)?e:e+'.png',name=e=>file(e).replace(/\.[^.]+$/,'');
+  return LOADED[dir]=fetch(dir+'layers.json?v=dev').then(r=>r.ok?r.json():{layers:[]}).catch(()=>({layers:[]})).then(j=>Promise.all((j.layers||[]).filter(e=>PAINT[name(e)]).map(e=>new Promise(ok=>{
+    const n=name(e),img=new Image();
     img.onload=()=>{const t=artTexture(THREE,n);t.image=img;t.needsUpdate=true;SRC[n]='image';ok(n)};
     img.onerror=()=>{console.warn('backdrop: cannot load',n);ok(null)};
-    img.src=dir+n+'.png?v=dev';
+    img.src=dir+file(e)+'?v=dev';
   }))));
 }
 
@@ -183,6 +185,10 @@ PAINT.puff=()=>{
   g.globalCompositeOperation='source-over';
   return c;
 };
+/* V1b: the scenery clouds pick one of PUFFS sprites; each is the painted puff until its picture (a whole cloud
+   centred in a 512×320 cell, the sprite's own aspect) replaces it. Baba Yaga's storm keeps the painted 'puff'. */
+export const PUFFS=[1,2,3,4,5].map(k=>'puff-'+k);
+for(const n of PUFFS)PAINT[n]=()=>PAINT.puff();
 
 /* cloud sea seen from above: puffs scattered on a tile, lit from the sun side */
 function cloudSea(seed,n,size,blur){
