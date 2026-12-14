@@ -572,6 +572,14 @@ try {
       const st = await page.evaluate(() => { const r = window.__g.runner; return { layers: r.layers(), yaga: !!(r.chaser && r.chaser.userData.parts), scarf: !!r.hero.update }; });
       check(Object.keys(st.layers || {}).length === 5 && st.scarf, `${view}${tag}: фон из 5 слоёв, герой-малыш со шарфом`, JSON.stringify(st.layers));
       if (view === 'flee') check(st.yaga, 'flee [skyTale]: за героем гонится Баба-Яга в ступе');
+      // V1b: the pictures listed in assets/runner/skyTale/layers.json are loaded (a missing file would also be
+      // a console error); the cloud layers stay painted, the storm behind Baba Yaga keeps the painted puff
+      if (view === 'behind') check(await waitFor(page, () => {
+        const a = window.__g.runner.art(), img = n => a[n] === 'image';
+        return ['sky', 'ground', 'horizon', 'puff-1', 'puff-2', 'puff-3', 'puff-4', 'puff-5'].every(img)
+          && !img('clouds-far') && !img('clouds-near') && !img('puff');
+      }, null, 10000), 'skyTale: картинки из layers.json загружены (небо, земля, горизонт, 5 облаков), облачные слои нарисованы кодом',
+        JSON.stringify(await page.evaluate(() => window.__g.runner.art())));
     }
     check(v0.lead >= 3, `${view}${tag}: от появления ряда до героя ≥ 3 с`, `${v0.lead.toFixed(2)} с при ${v0.speed} м/с`);
     if (view === 'flee') check(v0.box.headY < -1 / 3, `flee${tag}: герой в нижней трети экрана`, `голова на ${v0.box.headY}`);
