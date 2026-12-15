@@ -10,10 +10,10 @@
 // It is a station mode: {start(opts, done), stop(), update(dt), render()} — see js/stations.js.
 // While it runs, the island is paused and this module draws its own scene with the shared renderer.
 //
-// ctx: THREE, renderer, say(text), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
+// ctx: THREE, renderer, say(text), voice(parts, {replace}) (F2b: the voice queue, js/voice-queue.js; optional), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
 // theme ('sky'|'skyTale', V1).
-// opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_say(letters, stars), run_next, run_left, run_right,
-// run_ask, run_catch(d), run_wrong(d, asked), run_again(d), newL.
+// opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_say(letters), run_next, run_left, run_right,
+// run_ask, newL; F2b: run_l(d), run_like(d), run_oops, run_goL, run_goR (see lines() in js/runner-letters.js).
 // F2: ctx.lesson (optional) turns the flight into letter tasks — see js/runner-letters.js. Without it rows hold stars only.
 
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
@@ -21,7 +21,7 @@ import {HEROES} from './runner-hero.js?v=dev';
 import {goldMat} from './runner-toon.js?v=dev';
 import {createBackdrop,loadOverrides,artSource,artTexture} from './runner-backdrop.js?v=dev';
 import {letterMesh,dress,warm,GLYPH} from './runner-glyph.js?v=dev';
-import {createLetterTasks} from './runner-letters.js?v=dev';
+import {createLetterTasks,TASK_CFG} from './runner-letters.js?v=dev';
 
 /* Every gameplay number in one place. Distances are metres along a row's path. Speed and row gap may be
    overridden by a view (see VIEWS in runner-themes.js). */
@@ -84,7 +84,7 @@ export function createRunner(ctx){
   const {THREE,renderer}=ctx,C=RUNNER_CFG;
   const rnd=Math.random;
   const $=id=>document.getElementById(id);
-  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
+  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
 
   let built=false,lastLane=1,strips=[],stripGeo,stripMat,markGeo,markMat,trackY=0,trackOn=false,scene,cam,theme,themeId,KINDS;
   let rider,pose,headPivot,head,broom,face,hero,heroes={},backdrop=null,backdrops={},bloomWanted=false;
@@ -287,7 +287,7 @@ export function createRunner(ctx){
     if(phase!=='fly')return false;
     const nl=Math.max(-half,Math.min(half,lane+dir));
     if(nl===lane)return false;          // already at the edge: nothing happens
-    fromX=x;lane=nl;lp=0;
+    fromX=x;lane=nl;lp=0;moves++;
     return true;
   }
   const ease=p=>p*p*(3-2*p);
@@ -352,9 +352,22 @@ export function createRunner(ctx){
     wrong++;s.pop=.001;s.knock=x>=laneX(s.lane)?-1:1;if(Math.abs(x-laneX(s.lane))<.3)s.knock=s.lane>0?1:-1;
     R.sfx('oops');R.feel('oops');sparks('oops',laneX(s.lane),C.objY,Z(s.row.s));recoilT=0;
   }
+  /* F2b: coaching — a blinking arrow beside the rider towards the right letter and the matching on-screen button lit */
+  let coachShown=0;const hintV=new THREE.Vector3();
+  function coachUI(dir){
+    if(dir!==coachShown){
+      coachShown=dir;if(hintEl)hintEl.hidden=!dir;
+      lBtn.classList.toggle('coach',dir<0);rBtn.classList.toggle('coach',dir>0);
+    }
+    if(!dir||!hintEl)return;
+    rider.getWorldPosition(hintV);hintV.y+=.3;hintV.project(cam);
+    const w=el.clientWidth||innerWidth,h=el.clientHeight||innerHeight;
+    const px=(hintV.x+1)/2*w+dir*Math.max(90,w*.11),py=(1-hintV.y)/2*h;
+    hintEl.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px) translate(-50%,-50%) scaleX(${dir})`;
+  }
   function showAsk(){
     const d=phase==='fly'&&tasks&&tasks.armed&&tasks.target;
-    askEl.hidden=!d;if(d&&askL.textContent!==d[0])askL.textContent=d[0];
+    askEl.hidden=!d;if(d&&askL.textContent!==d[0]){askL.textContent=d[0];if(askP)askP.textContent=d[3]||''}
   }
 
   /* ---------- round ---------- */
@@ -366,9 +379,9 @@ export function createRunner(ctx){
     // F2: letter tasks while the lesson is on (the flight writes letter stats meanwhile)
     tasks=null;
     if(lesson){
-      lesson.begin();
-      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:txt=>ctx.say(txt),T:()=>T,t:()=>t,onRight,onWrong},lesson));
-      tasks.reset();
+      const before=lesson.begin();      // F2b: flights before this one (0: the child's first flight)
+      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,voice,lane:()=>lane,moves:()=>moves,T:()=>T,t:()=>t,onRight,onWrong},lesson));
+      tasks.reset({first:before===0});
       try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
     }
     placeRows();
@@ -383,7 +396,9 @@ export function createRunner(ctx){
     update(0);
   }
   const rndIn=r=>r?r[0]+rnd()*(r[1]-r[0]):1e9;
-  let tasksFor=null;
+  let tasksFor=null,moves=0;
+  /* F2b: the flight speaks through the queue (no phrase is cut off); without one, through say() */
+  const voice=(parts,o)=>ctx.voice?ctx.voice.push(parts,o):ctx.say(parts.map(p=>p.text).join(' '));
   function end(){
     phase='end';endT=0;
     face.setBase('proud');
@@ -394,7 +409,7 @@ export function createRunner(ctx){
     else{endTxt.textContent=T.run_stars(stars);endStars.hidden=true}
     endEl.hidden=false;
     try{nextBtn.focus({preventScroll:true})}catch(_){}
-    ctx.say(T.run_say(caught,stars));
+    voice([{text:T.run_say(caught)}],{replace:true});   // F2b: letters only; stars are on screen
   }
   function finish(){
     if(!done)return;
@@ -402,7 +417,8 @@ export function createRunner(ctx){
   }
   function stop(){
     if(lesson&&phase!=='off')lesson.end();
-    phase='off';done=null;
+    if(ctx.voice&&phase!=='off')ctx.voice.clear();      // what still waits is stale; the phrase being said ends by itself
+    phase='off';done=null;coachUI(0);
     el.hidden=true;endEl.hidden=true;document.body.classList.remove('flying');
   }
 
@@ -517,7 +533,8 @@ export function createRunner(ctx){
     if(chaser){chaser.position.y=V.chaser.at[1]+Math.sin(dist*.05)*.6;chaser.position.x=V.chaser.at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
     barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
-    if(flying)showAsk();
+    if(flying){showAsk();if(tasks)tasks.tick()}
+    coachUI(flying&&tasks?tasks.coachDir():0);
   }
 
   /* V1: bloom on the Nice and Super levels (gfx ≥ 1) for themes that ask for it; the scripts load on first use
@@ -774,7 +791,8 @@ export function createRunner(ctx){
       get theme(){return themeId},occlusion,
       get bloom(){return {wanted:bloomWanted,on:bloomOn,loaded:!!THREE.UnrealBloomPass,hdr:hdrOn}},laneContrast,starContrast,
       // F2
-      letterContrast,get letters(){return caught},get wrong(){return wrong},task:()=>tasks?tasks.info():null,get boost(){return kick()},
+      letterContrast,get letters(){return caught},get wrong(){return wrong},task:()=>tasks?tasks.info():null,taskCfg:TASK_CFG,
+      coachUI:()=>({dir:coachShown,arrow:!!hintEl&&!hintEl.hidden&&getComputedStyle(hintEl).display!=='none',l:lBtn.classList.contains('coach'),r:rBtn.classList.contains('coach')}),get boost(){return kick()},
       layers:()=>backdrop?Object.fromEntries(backdrop.items.map(it=>[it.l.name,artSource()[it.l.name]])):null,
       art:artSource,
       closeup:k=>{closeup=k||null},

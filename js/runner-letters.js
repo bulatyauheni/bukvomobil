@@ -16,11 +16,57 @@
 //   celebrate(d)     the island's new-letter party: fanfare and the "New letter!" card
 // eng (from runner.js): setSlot(slot, kind, d), lanes, rnd, speed(), say(text), T() (texts), feel(name),
 //   onRight(slot), onWrong(slot), t() (round time).
+//
+// F2b: what the voice says (a playtest: a vowel letter glued to the word before it, "Лови И" → "ловии").
+// The letter is always said alone, first, slower, as its own phrase, and never after a word; then a pause and
+// the anchor word of the letter from the alphabet data (the word and picture above the island's cubes):
+//   task         "И!" … "Как в слове индюк!"
+//   wrong letter "Ой!" … "И!" … "Как в слове индюк!"   (the wrong letter is not named)
+//   missed row   "И!" … "Как в слове индюк!"            (one format everywhere: easier for the child)
+//   new letter   "Новая буква!" … "М!" … "Как в слове мяч!"
+//   hint         "Лети вправо!" / "Лети влево!" — once a task, only if TASK_CFG.hintAfter s went by since the
+//                letters showed and the rider has not moved; dropped if the rider moves before it is said
+// A right letter and stars get no words (sound and the rider's face only). The phrases go through eng.voice
+// (js/voice-queue.js): nothing is cut off, a new task drops what still waits from the old one.
+// eng.voice(parts, {replace}), eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
+// changes so far).
+//
+// F2b: learning to fly.
+//   - The right letter never shows in the rider's lane (the lane the rider is in, or moving to, when the letters
+//     show): the child always has to move. A decoy may stand there.
+//   - Coaching: in the first TASK_CFG.coachTasks tasks of every flight a showing is coached — a blinking arrow on
+//     screen towards the right letter and the on-screen ← or → button lit (drawn by runner.js from coachDir()).
+//     It comes back after TASK_CFG.failsBack failures in a row (a missed row or a wrong letter) and goes out after
+//     TASK_CFG.rightsOut right letters in a row.
+//   - In the child's very first flight (reset({first:true})) the first TASK_CFG.nearTasks tasks put the right
+//     letter in a lane next to the rider: one press. Later coaching does not bring this back.
+
+import {VOICE_CFG} from './voice-queue.js?v=dev';
 
 export const TASK_CFG={
   decoys:[1,2],      // decoys per task row (one or two, at random)
   minShow:3,         // the letters must show at least this many seconds before the rider (checked, see minShow)
+  hintAfter:1.5,     // s after the letters show with no move: "Fly right/left!"
+  coachTasks:3,      // F2b: the first tasks of every flight are coached (arrow + lit button)
+  failsBack:2,       //   coaching comes back after this many failures in a row (missed rows or wrong letters)
+  rightsOut:2,       //   and goes out after this many right letters in a row
+  nearTasks:5,       //   in the first flight ever, the first tasks put the right letter one lane from the rider
 };
+
+/* F2b: the phrases of one kind for letter d (alphabet entry [glyph, name, word, picture, inside-the-word]):
+   an array of parts for the voice queue. kind: task | new | wrong | again | hintL | hintR. */
+export function lines(T,d,kind){
+  const V=VOICE_CFG,L={text:T.run_l(d),rate:V.letterRate},first=p=>({...p,pause:V.gap});
+  switch(kind){
+    case 'task':return [L,{text:T.run_like(d)}];
+    case 'new':return [{text:T.newL},first(L),{text:T.run_like(d)}];
+    case 'wrong':return [{text:T.run_oops},first(L),{text:T.run_like(d)}];
+    case 'again':return [L,{text:T.run_like(d)}];
+    case 'hintL':return [{text:T.run_goL}];
+    case 'hintR':return [{text:T.run_goR}];
+  }
+  return [];
+}
 
 export function createLetterTasks(eng,lesson){
   const C=TASK_CFG;
@@ -30,17 +76,22 @@ export function createLetterTasks(eng,lesson){
     reason='first',     // why the next row is armed: first | right | wrong | missed
     fresh=false,        // the target was just opened (the new-letter party is due when it shows)
     since=0,            // round time when the current task first showed (for the progress time)
+    shownT=0,shownMv=0,hinted=false,   // this showing: round time, eng.moves() then, the hint was checked
+    hintSaid=false,     // the voice hint was given for this task (once a task)
+    first=false,        // the child's first flight
+    back=false,fails=0,rights=0,   // coaching came back; failures / right letters in a row
     st;                 // counters for the hook
-  function reset(){
-    target=null;armed=null;waiting=null;reason='first';fresh=false;since=0;
-    st={asked:0,tasks:0,right:0,wrong:0,missed:0,minShow:Infinity,log:[]};
+  function reset(o={}){
+    target=null;armed=null;waiting=null;reason='first';fresh=false;since=0;shownT=0;shownMv=0;hinted=false;hintSaid=false;
+    first=!!o.first;back=false;fails=0;rights=0;
+    st={asked:0,tasks:0,right:0,wrong:0,missed:0,hints:0,coached:0,inLane:0,minShow:Infinity,log:[]};
   }
   reset();
 
   function choose(){
     const prev=target,p=lesson.pick(prev);
     if(!p)return false;
-    target=p.d;fresh=!!p.fresh;st.tasks++;
+    target=p.d;fresh=!!p.fresh;st.tasks++;hintSaid=false;
     return true;
   }
   /* letters for a task row: the right one in a random lane, 1–2 decoys in other lanes (the usual mix-up first) */
@@ -54,26 +105,37 @@ export function createLetterTasks(eng,lesson){
     while(picks.length<want&&rest.length)picks.push(rest.splice(Math.floor(rnd()*rest.length),1)[0]);
     const lanes=[...Array(N).keys()];
     for(let i=lanes.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]]}
+    // the right letter: never in the rider's lane; in the first flight's first tasks, next to it
+    const me=eng.lane()+(N-1)/2,near=first&&st.tasks<=C.nearTasks;
+    let can=lanes.filter(l=>l!==me&&(!near||Math.abs(l-me)===1));
+    if(!can.length)can=lanes.filter(l=>l!==me);
+    const at=can[0];lanes.splice(lanes.indexOf(at),1);lanes.unshift(at);
     r.slots.forEach(s=>eng.setSlot(s,null));
     eng.setSlot(r.slots[lanes[0]],'letter',target);
     picks.forEach((d,i)=>eng.setSlot(r.slots[lanes[i+1]],'letter',d));
+    return {lane:at-(N-1)/2,rider:me-(N-1)/2,near};
   }
   /* show the letters of row r and say the task */
   function arm(r){
     if(!target&&!choose()){r.task=false;return}
     armed=r;waiting=null;r.result=null;
-    dress(r);st.asked++;
+    const at=dress(r);st.asked++;
+    r.coach=st.tasks<=C.coachTasks||back;if(r.coach)st.coached++;
+    if(at.lane===at.rider)st.inLane++;
     const show=-r.s/eng.speed();st.minShow=Math.min(st.minShow,show);
-    st.log.push({t:+eng.t().toFixed(2),k:target[0],why:reason,show:+show.toFixed(2)});
-    const T=eng.T(),n=target;
+    st.log.push({t:+eng.t().toFixed(2),k:target[0],why:reason,show:+show.toFixed(2),task:st.tasks,lane:at.lane,rider:at.rider,near:at.near,coach:r.coach});
+    shownT=eng.t();shownMv=eng.moves();hinted=false;
+    const n=target;
     if(reason==='first'||reason==='right'){
       lesson.start(n);since=eng.t();
-      if(fresh){lesson.celebrate(n);eng.say(T.newL+' '+T.run_catch(n))}
-      else eng.say(T.run_catch(n));
+      if(fresh)lesson.celebrate(n);
+      say(fresh?'new':'task',n);
       fresh=false;
     }
-    // after a wrong letter or a missed row the voice has already asked again (see passed)
+    // after a wrong letter or a missed row the voice has already asked again (see hit, passed)
   }
+  /* a new task's phrases replace whatever still waits in the queue */
+  const say=(kind,d,o={replace:true})=>eng.voice(lines(eng.T(),d,kind),o);
 
   /* a row just came to life: a task row is armed now, or waits for the one ahead to pass */
   function row(r){
@@ -85,28 +147,48 @@ export function createLetterTasks(eng,lesson){
     if(r!==armed||r.result||!target)return;
     if(s.d&&s.d[0]===target[0]){
       r.result='right';st.right++;
+      fails=0;if(++rights>=C.rightsOut)back=false;
       lesson.found(target);eng.onRight(s);
     }else if(s.d){
-      r.result='wrong';st.wrong++;
+      r.result='wrong';st.wrong++;fail();
       lesson.miss(s.d,target);eng.onWrong(s);
-      eng.say(eng.T().run_wrong(s.d,target));
+      say('wrong',target);
     }
   }
+  function fail(){rights=0;if(++fails>=C.failsBack)back=true}
   /* the armed row passed the rider: next task, or the same one again */
   function passed(r){
     if(r!==armed)return;
     armed=null;
     if(r.result==='right'){reason='right';choose()}
     else if(r.result==='wrong')reason='wrong';
-    else{reason='missed';st.missed++;eng.say(eng.T().run_again(target))}
+    else{reason='missed';st.missed++;fail();say('again',target)}
     if(waiting)arm(waiting);
+  }
+  /* every frame while flying: the hint, once a showing, if the child has not moved since the letters showed */
+  function tick(){
+    if(!armed||armed.result||hinted||hintSaid||!target||eng.t()-shownT<C.hintAfter||eng.moves()!==shownMv)return;
+    const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
+    if(!s)return;
+    hinted=true;
+    const dir=Math.sign(s.lane-eng.lane());if(!dir)return;   // already in the right lane: nothing to say
+    hintSaid=true;st.hints++;st.log.push({t:+eng.t().toFixed(2),k:target[0],why:'hint',dir,task:st.tasks});
+    const row=armed,mv=shownMv;
+    // stale if the child moves or the row is done before the queue gets to it
+    eng.voice(lines(eng.T(),target,dir<0?'hintL':'hintR').map(p=>({...p,ok:()=>armed===row&&!row.result&&eng.moves()===mv})),{});
   }
   /* a task row got recycled before it was armed (round end, view change) */
   function drop(r){if(waiting===r)waiting=null;if(armed===r)armed=null}
 
-  return {reset,row,hit,passed,drop,
+  /* F2b: the coached showing's direction: −1 / 1 towards the right letter, 0 when not coached or already there */
+  function coachDir(){
+    if(!armed||armed.result||!armed.coach||!target)return 0;
+    const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
+    return s?Math.sign(s.lane-eng.lane()):0;
+  }
+  return {reset,row,hit,passed,drop,tick,coachDir,
     get target(){return target},get armed(){return armed},
     taskSec:()=>Math.max(0,eng.t()-since),
     info:()=>({target:target&&target[0],armedLane:armed?(armed.slots.find(s=>s.d&&target&&s.d[0]===target[0])||{}).lane:null,
-      armedS:armed?+armed.s.toFixed(2):null,waiting:!!waiting,...st,log:st.log.slice(-40)})};
+      armedS:armed?+armed.s.toFixed(2):null,waiting:!!waiting,first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
 }
