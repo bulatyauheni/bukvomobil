@@ -733,8 +733,9 @@ export function createRunner(ctx){
       scene.updateMatrixWorld();
       const F=frame(),c=F.px(laneX(slot.lane),C.objY,z),e=F.px(laneX(slot.lane),C.objY+half,z),rad=Math.max(1,Math.hypot(e.x-c.x,e.y-c.y));
       if(!c.on)continue;
-      // it reads if its dark outline or its light (gold) body stands out: the better of the two against the background
-      let lo=1,hi=0;for(let a=0;a<24;a++)for(const f of [0,.3,.6,.85]){const v=F.L(c.x+Math.cos(a/24*6.283)*rad*f,c.y+Math.sin(a/24*6.283)*rad*f);lo=Math.min(lo,v);hi=Math.max(hi,v)}
+      // it reads if its dark outline or its light (gold) body stands out: the better of the two against the background;
+      // the outline sits outside the body (the star's is 1.2× its size), so sample just past the radius too
+      let lo=1,hi=0;for(let a=0;a<24;a++)for(const f of [0,.3,.6,.85,1.05]){const v=F.L(c.x+Math.cos(a/24*6.283)*rad*f,c.y+Math.sin(a/24*6.283)*rad*f);lo=Math.min(lo,v);hi=Math.max(hi,v)}
       const ring=[];for(let a=0;a<24;a++)ring.push(F.L(c.x+Math.cos(a/24*6.283)*rad*1.9,c.y+Math.sin(a/24*6.283)*rad*1.9));
       const bg=med(ring);
       out.push({s:+r.s.toFixed(1),px:+rad.toFixed(1),ratio:+Math.max(ratio(lo,bg),ratio(hi,bg)).toFixed(2)});
