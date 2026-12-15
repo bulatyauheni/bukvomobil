@@ -12,6 +12,8 @@
 //   b  Leitner box: 0 new, 1 learning, 2 knows               k  fast finds in a row (S3.2)
 //   by {island:{n,f,l,e}, flight:{n,f,l,e}}: the same counters split by where it happened (F2) }
 // u = {ru:N, en:N}: how many letters are open (S3.2); missing → the learn module's start value.
+// fl = {ru:N, en:N}: broom flights started in that language (F2b: the first flight gets easier tasks); missing → 0,
+// added without a version bump.
 // Fields b, k, u came in S3.2 without a version bump: older data reads with b=k=0 and no u.
 // F2: ctx.src ('island' | 'flight') says where the events come from; rec.by counts them per source (added without
 // a version bump too: older records have no by, so their totals are bigger than the sum of by).
@@ -21,7 +23,7 @@ export const SOURCES=['island','flight'];const BY=['n','f','l','e'];
 
 const num=x=>Number.isFinite(x)&&x>=0?x:0;
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{}});
+const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{},fl:{}});
 const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0,by:{}});
 
 // Bad JSON, an old schema or a foreign shape → start over; bad fields inside a record → 0.
@@ -29,6 +31,7 @@ function clean(raw){
   if(!isObj(raw)||raw.v!==PROGRESS_VER)return empty();
   const out=empty();
   if(isObj(raw.u))for(const lg of LANGS){const n=raw.u[lg];if(Number.isInteger(n)&&n>0)out.u[lg]=n}
+  if(isObj(raw.fl))for(const lg of LANGS){const n=raw.fl[lg];if(Number.isInteger(n)&&n>0)out.fl[lg]=n}
   for(const lg of LANGS){
     const src=isObj(raw[lg])?raw[lg]:{};
     for(const k of Object.keys(src)){
@@ -88,6 +91,11 @@ export function createProgress(ctx){
     const r=rec(cur.lang,cur.k);r.e++;r.c[d[0]]=(r.c[d[0]]||0)+1;cur.errs++;bump(r,cur.src,'e');save();
     return {lang:cur.lang,k:cur.k,src:cur.src};
   }
+  /* F2b: a broom flight starts in language lg; returns how many flights there were before it */
+  function flew(lg){
+    if(!LANGS.includes(lg))return 0;
+    const n=data.fl[lg]||0;data.fl[lg]=n+1;save();return n;
+  }
   function reset(){
     data=empty();cur=null;
     try{localStorage.removeItem(PROGRESS_KEY)}catch(e){}
@@ -126,5 +134,5 @@ export function createProgress(ctx){
     toggle();
   });
 
-  return {start,found,miss,reset,toggle,rec,save,get data(){return data},get cur(){return cur}};
+  return {start,found,miss,reset,toggle,flew,rec,save,get data(){return data},get cur(){return cur}};
 }
