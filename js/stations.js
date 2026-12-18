@@ -10,7 +10,7 @@
 // While busy the island is paused: no car, bots, shots or letters; without render() the canvas keeps
 // the last island frame, so a mode without render() must cover the screen itself.
 //
-// ctx: THREE, scene, cam, gnd(x,z), padOf(id), say(text), DEV,
+// ctx: THREE, scene, cam, gnd(x,z), padOf(id), say(id, params, opts) (js/phrases.js), DEV,
 //      T() -> text dictionary of the current language,
 //      placeCar(x,z,h) — put the car there, stopped, and snap the camera,
 //      clearInput() — release every held key / button,
@@ -19,7 +19,7 @@
 /* Each station is one data row. `at` is in the place's own frame (x right, z toward its road),
    so the circle stays in front of the place wherever the island generator put it. */
 export const STATIONS_LIST=[
-  {id:'yaga',pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',ask:'st_yaga_ask',mode:'broom'},   // F2: open to everyone
+  {id:'yaga',pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',say:'station.yaga',mode:'broom'},   // F2: open to everyone
 ];
 
 const R=3.5,          // circle radius, m (car centre inside = in the circle)
@@ -121,7 +121,7 @@ export function createStations(ctx){
       // the icon fades out near the camera, so it never fills the screen (e.g. right after coming back)
       const dc=ctx.cam.position.distanceTo(s.icon.getWorldPosition(v3));s.icon.material.opacity=Math.min(1,Math.max(0,(dc-9)/5));
       const d=Math.hypot(car.x-s.x,car.z-s.z);
-      if(d<ASK_D&&!s.asked&&phase==='idle'){s.asked=true;ctx.say(ctx.T()[s.ask])}
+      if(d<ASK_D&&!s.asked&&phase==='idle'){s.asked=true;ctx.say(s.say)}
       else if(d>ASK_RESET)s.asked=false;
       const inside=d<s.r;
       if(!inside){s.armed=true;s.hold=0}

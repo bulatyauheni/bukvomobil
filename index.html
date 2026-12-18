@@ -41,6 +41,7 @@ button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #card .w b{color:var(--red)}
 #card .ex{font-size:24px;color:#1f9d55;font-weight:900;margin-top:4px}
 #card.bad .ex{color:#6b7d8d}
+#card .ex.who{font-size:34px;color:var(--red);max-width:360px;overflow-wrap:anywhere}
 .pad{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));display:none;gap:14px;z-index:2}
 body.touch .pad{display:flex}
 #padL{left:18px}#padR{right:18px;align-items:flex-end}
@@ -324,8 +325,9 @@ import {createProgress} from './js/progress.js?v=dev';
 import {createLearn,LEARN_CFG,LEARN_ORDER} from './js/learn.js?v=dev';
 import {createStations} from './js/stations.js?v=dev';
 import {createRunner} from './js/runner.js?v=dev';
-import {lines as flightLines} from './js/runner-letters.js?v=dev';
 import {createVoiceQueue} from './js/voice-queue.js?v=dev';
+import {createPhrases} from './js/phrases.js?v=dev';
+import {createSpeech} from './js/speech.js?v=dev';
 import {createRng,createClock} from './js/sim.js?v=dev';
 {
 const T0=performance.now();
@@ -339,9 +341,6 @@ const RNG=createRng(SEED),CLOCK=createClock({manual:DEBUG&&QS.get('clock')==='ma
 // the island's draws (and three.js object ids, its MathUtils is frozen) take Math.random; learn and runner have their own
 if(SEED!==null)Math.random=RNG.stream('island');
 const later=(f,ms)=>CLOCK.setTimeout(f,ms),unlater=id=>CLOCK.clearTimeout(id);   // the game's own timers (not the network's)
-// Russian plural: ruN(5,'букву','буквы','букв') → 'букв'
-const cap=w=>w.charAt(0).toUpperCase()+w.slice(1);   // F2b: "эм" → "Эм!" at the start of a phrase
-const ruN=(n,one,few,many)=>n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?few:many;
 const $=s=>document.querySelector(s);
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -352,10 +351,10 @@ const RU=[['А','а','арбуз','🍉'],['Б','бэ','банан','🍌'],['В
 const EN=[['A','ay','apple','🍎'],['B','bee','bear','🐻'],['C','see','cat','🐱'],['D','dee','dog','🐶'],['E','ee','egg','🥚'],['F','ef','fish','🐟'],['G','gee','grapes','🍇'],['H','aitch','house','🏠'],['I','eye','ice cream','🍦'],['J','jay','juice','🧃'],['K','kay','kite','🪁'],['L','el','lion','🦁'],['M','em','moon','🌙'],['N','en','nose','👃'],['O','oh','orange','🍊'],['P','pee','pig','🐷'],['Q','cue','queen','👑'],['R','ar','rocket','🚀'],['S','ess','sun','☀️'],['T','tee','tiger','🐯'],['U','you','umbrella','☂️'],['V','vee','violin','🎻'],['W','double you','whale','🐳'],['X','ex','box','📦',1],['Y','why','yo-yo','🪀'],['Z','zee','zebra','🦓']];
 
 const T={
- ru:{title:'Буквомобиль',langL:'Буквы',modeL:'Режим',free:'Катаемся',freeD:'Сбивай любые буквы и слушай, как они звучат',find:'Найди букву',findD:'Голос загадывает букву — найди её на острове и сбей',go:'Поехали!',help:'Стрелки или WASD — руль и газ, пробел — огонь, H — сигнал, V — говорить. На планшете — кнопки на экране.',carL:'Машина',voiceL:'Голос',listen:'Послушать',noVoice:'Голос не найден',test:'Привет! Поехали искать буквы!',car_gelik:'Гелик',car_sport:'Спорткар',car_tank:'Танк',car_monster:'Монстр-трак',car_fire:'Пожарная',car_robot:'Робот-тягач',wp_robot:'🤖 бластеры',car_robot2:'Робот-спорткар',wp_robot2:'🚀 ракеты',car_robot3:'Робот-броневик',wp_robot3:'🔨 молот-луч',wp_tank:'💥 пушка',wp_gelik:'✴️ пулемёт',wp_sport:'🚀 ракеты',wp_monster:'⚡ молния',wp_fire:'💧 водомёт',findL:'Найди',got:'Собрано',gfxL:'Графика',gAuto:'Авто',gLow:'Быстро',gMid:'Красиво',gHigh:'Супер',race:'Гонка',raceD:'Все ищут одну букву. Кто первым соберёт 10 — победил! Можно стрелять 💥',youWin:'Ты победил! 🏆',winMsg:n=>`Победил ${n}! 🏆`,gotIt:n=>`${n} нашёл!`,killedYou:n=>`Тебя подбил ${n}`,youKilled:n=>`Ты подбил: ${n}!`,newRound:'Новый раунд!',netL:'Играть вместе',host:'Создать игру',join:'Присоединиться',connect:'Подключиться',leave:'Выйти',code:'Код игры',players:'Игроков',connecting:'Подключаюсь…',hostHint:'набери его на другом устройстве',youAre:n=>`Ты игрок ${n}`,followHost:'Буквы и режим выбирает главный.',joinedMsg:n=>`${n} с нами!`,leftMsg:n=>`${n} ушёл`,pl:n=>`Игрок ${n}`,nameL:'Твоё имя',noMic:'Нет доступа к микрофону. Разреши его или открой игру в Chrome',micFile:'Микрофон не работает, когда игра открыта из файла. Открой её по ссылке https:// в Chrome',micDenied:'Микрофон запрещён. Нажми на замочек слева от адреса → Разрешения → Микрофон → Разрешить, потом обнови страницу',micNone:'Микрофон не найден',micBusy:'Микрофон занят другим приложением (звонок, запись?)',camFile:'Камера работает только по ссылке https:// в Chrome',camDenied:'Камера запрещена. Нажми на замочек слева от адреса → Разрешения → Камера → Разрешить, потом обнови страницу',camNone:'Камера не найдена',camBusy:'Камера занята другим приложением',voiceN:n=>`🎙️ голос с ${n}`,voiceFail:n=>`🔇 Голос с ${n} не соединился, пробую ещё`,noAmmo:'Патроны кончились! Собери букву — получишь ещё',noAmmoSay:'Собери букву, получишь патроны!',ammoPlus:n=>`+${n} патронов`,pwShield:'🛡️ Щит! Выдержит 5 выстрелов',pwTurbo:'⚡ Турбо! 10 секунд',pwRapid:'🔥 Огонь без остановки! 10 секунд',pwRepair:'💚 Машина как новая!',pwShieldS:'Щит',pwTurboS:'Турбо',pwRapidS:'Огонь без остановки',pwRepairS:'Ремонт',pwPress:'жми огонь — включить',pwPressSay:'Нажми огонь, чтобы включить',pwOn:n=>`${n} включён!`,pwShieldD:'выдержит 5 выстрелов',pwTurboD:'супер скорость 10 секунд',pwRapidD:'10 секунд, патроны не тратятся',pwRepairD:'машина как новая',lostMsg:'Связь потеряна — играем дальше одни',notFound:'Сервер связи доступен, но игра с этим кодом не ответила. Проверь код и что на другом устройстве нажато «Создать игру» и экран не погас',badCode:'Нужен код из 4 цифр',netFail:'Не достучаться до сервера связи. Попробуй другой интернет (Wi-Fi или мобильный) или открой файл в Chrome',netNoLib:'Не загрузилась библиотека связи. Проверь интернет или открой файл в Chrome',verMsg:'Разные версии игры — отправь новый файл на все устройства',fullMsg:'В игре уже 4 игрока',boomT:'Бабах! Машина сломалась',again:'Поехали снова!',boomSay:'Бабах! Машина сломалась. Поехали снова!',hit:'Сбито',hint:'Подсказка',menu:'Меню',voice:'ru-RU',botsL:'Боты-соперники',botNone:'Нет',blEasy:'🐢 Легко',blMid:'🙂 Средне',blHard:'🔥 Сложно',botNames:['Бип','Жужа','Тыр-Тыр'],trail:'✨ След к букве',viewL:'Ракурс полёта',view_behind:'Сзади',view_flee:'Удираем',view_charge:'Атакуем',themeL:'Тема полёта',theme_sky:'Небо',theme_tale:'Сказка',st_yaga:'Избушка на курьих ножках',st_yaga_ask:'Хочешь полетать на метле? Встань в круг!',stub_broom:'Скоро тут будет полёт на метле!',run_total:n=>`Поймано букв: ${n}`,run_stars:n=>`⭐ Звёзд: ${n}`,run_say:n=>n?`Молодец! ${n} ${ruN(n,'буква','буквы','букв')}!`:'Ничего! В следующий раз получится!',run_ask:'Лови',run_l:d=>cap(d[1])+'!',run_like:d=>`Как в слове ${d[2]}!`,run_oops:'Ой!',run_goL:'Лети влево!',run_goR:'Лети вправо!',run_next:'Дальше',run_left:'Влево',run_right:'Вправо',back:'Назад',isIt:'Это',newL:'Новая буква!',
-  phrase:d=>d[4]?`${d[1]}. Как в слове ${d[2]}.`:`${d[1]}. ${d[2]}!`,ask:d=>`Найди букву ${d[1]}!`,wrong:(d,t)=>`Это ${d[1]}. Ищи ${t[1]}!`,good:['Молодец!','Отлично!','Супер!','Здорово!','Ура!']},
- en:{title:'Alphabet Drive',langL:'Letters',modeL:'Mode',free:'Free ride',freeD:'Bump into any letter and hear how it sounds',find:'Find the letter',findD:'The voice picks a letter — find it on the island and hit it',go:"Let's go!",help:'Arrow keys or WASD to drive, Space to shoot, H to honk, V to talk. On a tablet use the buttons on screen.',carL:'Car',voiceL:'Voice',listen:'Listen',noVoice:'No voice found',test:"Hi! Let's go find some letters!",car_gelik:'G-Wagon',car_sport:'Sports car',car_tank:'Tank',car_monster:'Monster truck',car_fire:'Fire truck',car_robot:'Robo truck',wp_robot:'🤖 blasters',car_robot2:'Robo racer',wp_robot2:'🚀 rockets',car_robot3:'Robo carrier',wp_robot3:'🔨 hammer beam',wp_tank:'💥 cannon',wp_gelik:'✴️ machine gun',wp_sport:'🚀 rockets',wp_monster:'⚡ lightning',wp_fire:'💧 water cannon',findL:'Find',got:'Found',gfxL:'Graphics',gAuto:'Auto',gLow:'Fast',gMid:'Nice',gHigh:'Super',race:'Race',raceD:'Everyone hunts the same letter. First to collect 10 wins! You can shoot 💥',youWin:'You win! 🏆',winMsg:n=>`${n} wins! 🏆`,gotIt:n=>`${n} got it!`,killedYou:n=>`${n} knocked you out`,youKilled:n=>`You knocked out ${n}!`,newRound:'New round!',netL:'Play together',host:'Create game',join:'Join',connect:'Connect',leave:'Leave',code:'Game code',players:'Players',connecting:'Connecting…',hostHint:'type it on the other device',youAre:n=>`You are player ${n}`,followHost:'The host picks letters and mode.',joinedMsg:n=>`${n} joined!`,leftMsg:n=>`${n} left`,pl:n=>`Player ${n}`,nameL:'Your name',noMic:'No microphone access. Allow it or open the game in Chrome',micFile:'The microphone does not work when the game is opened from a file. Open it from an https:// link in Chrome',micDenied:'Microphone is blocked. Tap the lock left of the address → Permissions → Microphone → Allow, then reload',micNone:'No microphone found',micBusy:'The microphone is busy in another app (a call?)',camFile:'The camera works only from an https:// link in Chrome',camDenied:'Camera is blocked. Tap the lock left of the address → Permissions → Camera → Allow, then reload',camNone:'No camera found',camBusy:'The camera is busy in another app',voiceN:n=>`🎙️ voice with ${n}`,voiceFail:n=>`🔇 No voice with ${n} yet, trying again`,noAmmo:'Out of ammo! Collect a letter to get more',noAmmoSay:'Collect a letter to get more ammo!',ammoPlus:n=>`+${n} ammo`,pwShield:'🛡️ Shield! Stops 5 shots',pwTurbo:'⚡ Turbo! 10 seconds',pwRapid:'🔥 Non-stop fire! 10 seconds',pwRepair:'💚 Good as new!',pwShieldS:'Shield',pwTurboS:'Turbo',pwRapidS:'Non-stop fire',pwRepairS:'Repair',pwPress:'press fire to use',pwPressSay:'Press fire to use it',pwOn:n=>`${n} is on!`,pwShieldD:'stops 5 shots',pwTurboD:'super speed for 10 seconds',pwRapidD:'10 seconds, ammo is free',pwRepairD:'good as new',lostMsg:'Connection lost — playing alone now',notFound:'The server works, but no game answered with this code. Check the code and that the other device pressed “Create game”',badCode:'The code has 4 digits',netFail:'Cannot reach the connection server. Try another network or open the file in Chrome',netNoLib:'No internet — playing together is not available',verMsg:'Different game versions — send the new file to every device',fullMsg:'This game already has 4 players',boomT:'Boom! The car broke',again:'Drive again!',boomSay:'Boom! The car broke. Let us drive again!',hit:'Hits',hint:'Hint',menu:'Menu',voice:'en-US',botsL:'Robot rivals',botNone:'None',blEasy:'🐢 Easy',blMid:'🙂 Normal',blHard:'🔥 Hard',botNames:['Beep','Buzz','Zoom'],trail:'✨ Trail to the letter',viewL:'Flight view',view_behind:'Behind',view_flee:'Run away',view_charge:'Charge',themeL:'Flight look',theme_sky:'Sky',theme_tale:'Fairy tale',st_yaga:'Hut on chicken legs',st_yaga_ask:'Want to fly on a broom? Stand in the circle!',stub_broom:'Flying on a broom is coming soon!',run_total:n=>`Letters caught: ${n}`,run_stars:n=>`⭐ Stars: ${n}`,run_say:n=>n?`Well done! ${n} ${n===1?'letter':'letters'}!`:"That's okay! You'll get it next time!",run_ask:'Catch',run_l:d=>cap(d[1])+'!',run_like:d=>`Like in ${d[2]}!`,run_oops:'Oops!',run_goL:'Fly left!',run_goR:'Fly right!',run_next:'Next',run_left:'Left',run_right:'Right',back:'Back',isIt:"That's",newL:'New letter!',
-  phrase:d=>d[4]?`${d[1]}, like in ${d[2]}.`:`${d[1]}. ${d[2]}!`,ask:d=>`Find the letter ${d[1]}!`,wrong:(d,t)=>`That's ${d[1]}. Find ${t[1]}!`,good:['Well done!','Great job!','Super!','Awesome!','Yay!']}
+ ru:{title:'Буквомобиль',langL:'Буквы',modeL:'Режим',free:'Катаемся',freeD:'Сбивай любые буквы и слушай, как они звучат',find:'Найди букву',findD:'Голос загадывает букву — найди её на острове и сбей',go:'Поехали!',help:'Стрелки или WASD — руль и газ, пробел — огонь, H — сигнал, V — говорить. На планшете — кнопки на экране.',carL:'Машина',voiceL:'Голос',listen:'Послушать',noVoice:'Голос не найден',car_gelik:'Гелик',car_sport:'Спорткар',car_tank:'Танк',car_monster:'Монстр-трак',car_fire:'Пожарная',car_robot:'Робот-тягач',wp_robot:'🤖 бластеры',car_robot2:'Робот-спорткар',wp_robot2:'🚀 ракеты',car_robot3:'Робот-броневик',wp_robot3:'🔨 молот-луч',wp_tank:'💥 пушка',wp_gelik:'✴️ пулемёт',wp_sport:'🚀 ракеты',wp_monster:'⚡ молния',wp_fire:'💧 водомёт',findL:'Найди',got:'Собрано',gfxL:'Графика',gAuto:'Авто',gLow:'Быстро',gMid:'Красиво',gHigh:'Супер',race:'Гонка',raceD:'Все ищут одну букву. Кто первым соберёт 10 — победил! Можно стрелять 💥',youWin:'Ты победил! 🏆',winMsg:n=>`Победил ${n}! 🏆`,gotIt:n=>`${n} нашёл!`,killedYou:n=>`Тебя подбил ${n}`,youKilled:n=>`Ты подбил: ${n}!`,newRound:'Новый раунд!',netL:'Играть вместе',host:'Создать игру',join:'Присоединиться',connect:'Подключиться',leave:'Выйти',code:'Код игры',players:'Игроков',connecting:'Подключаюсь…',hostHint:'набери его на другом устройстве',youAre:n=>`Ты игрок ${n}`,followHost:'Буквы и режим выбирает главный.',joinedMsg:n=>`${n} с нами!`,leftMsg:n=>`${n} ушёл`,pl:n=>`Игрок ${n}`,nameL:'Твоё имя',noMic:'Нет доступа к микрофону. Разреши его или открой игру в Chrome',micFile:'Микрофон не работает, когда игра открыта из файла. Открой её по ссылке https:// в Chrome',micDenied:'Микрофон запрещён. Нажми на замочек слева от адреса → Разрешения → Микрофон → Разрешить, потом обнови страницу',micNone:'Микрофон не найден',micBusy:'Микрофон занят другим приложением (звонок, запись?)',camFile:'Камера работает только по ссылке https:// в Chrome',camDenied:'Камера запрещена. Нажми на замочек слева от адреса → Разрешения → Камера → Разрешить, потом обнови страницу',camNone:'Камера не найдена',camBusy:'Камера занята другим приложением',voiceN:n=>`🎙️ голос с ${n}`,voiceFail:n=>`🔇 Голос с ${n} не соединился, пробую ещё`,noAmmo:'Патроны кончились! Собери букву — получишь ещё',ammoPlus:n=>`+${n} патронов`,pwShield:'🛡️ Щит! Выдержит 5 выстрелов',pwTurbo:'⚡ Турбо! 10 секунд',pwRapid:'🔥 Огонь без остановки! 10 секунд',pwRepair:'💚 Машина как новая!',pwShieldS:'Щит',pwTurboS:'Турбо',pwRapidS:'Огонь без остановки',pwRepairS:'Ремонт',pwPress:'жми огонь — включить',pwOn:n=>`${n} включён!`,pwShieldD:'выдержит 5 выстрелов',pwTurboD:'супер скорость 10 секунд',pwRapidD:'10 секунд, патроны не тратятся',pwRepairD:'машина как новая',lostMsg:'Связь потеряна — играем дальше одни',notFound:'Сервер связи доступен, но игра с этим кодом не ответила. Проверь код и что на другом устройстве нажато «Создать игру» и экран не погас',badCode:'Нужен код из 4 цифр',netFail:'Не достучаться до сервера связи. Попробуй другой интернет (Wi-Fi или мобильный) или открой файл в Chrome',netNoLib:'Не загрузилась библиотека связи. Проверь интернет или открой файл в Chrome',verMsg:'Разные версии игры — отправь новый файл на все устройства',fullMsg:'В игре уже 4 игрока',boomT:'Бабах! Машина сломалась',again:'Поехали снова!',hit:'Сбито',hint:'Подсказка',menu:'Меню',voice:'ru-RU',botsL:'Боты-соперники',botNone:'Нет',blEasy:'🐢 Легко',blMid:'🙂 Средне',blHard:'🔥 Сложно',botNames:['Бип','Жужа','Тыр-Тыр'],trail:'✨ След к букве',viewL:'Ракурс полёта',view_behind:'Сзади',view_flee:'Удираем',view_charge:'Атакуем',themeL:'Тема полёта',theme_sky:'Небо',theme_tale:'Сказка',st_yaga:'Избушка на курьих ножках',stub_broom:'Скоро тут будет полёт на метле!',run_total:n=>`Поймано букв: ${n}`,run_stars:n=>`⭐ Звёзд: ${n}`,run_ask:'Лови',run_next:'Дальше',run_left:'Влево',run_right:'Вправо',back:'Назад',isIt:'Это',newL:'Новая буква!',
+  good:['Молодец!','Отлично!','Супер!','Здорово!','Ура!']},
+ en:{title:'Alphabet Drive',langL:'Letters',modeL:'Mode',free:'Free ride',freeD:'Bump into any letter and hear how it sounds',find:'Find the letter',findD:'The voice picks a letter — find it on the island and hit it',go:"Let's go!",help:'Arrow keys or WASD to drive, Space to shoot, H to honk, V to talk. On a tablet use the buttons on screen.',carL:'Car',voiceL:'Voice',listen:'Listen',noVoice:'No voice found',car_gelik:'G-Wagon',car_sport:'Sports car',car_tank:'Tank',car_monster:'Monster truck',car_fire:'Fire truck',car_robot:'Robo truck',wp_robot:'🤖 blasters',car_robot2:'Robo racer',wp_robot2:'🚀 rockets',car_robot3:'Robo carrier',wp_robot3:'🔨 hammer beam',wp_tank:'💥 cannon',wp_gelik:'✴️ machine gun',wp_sport:'🚀 rockets',wp_monster:'⚡ lightning',wp_fire:'💧 water cannon',findL:'Find',got:'Found',gfxL:'Graphics',gAuto:'Auto',gLow:'Fast',gMid:'Nice',gHigh:'Super',race:'Race',raceD:'Everyone hunts the same letter. First to collect 10 wins! You can shoot 💥',youWin:'You win! 🏆',winMsg:n=>`${n} wins! 🏆`,gotIt:n=>`${n} got it!`,killedYou:n=>`${n} knocked you out`,youKilled:n=>`You knocked out ${n}!`,newRound:'New round!',netL:'Play together',host:'Create game',join:'Join',connect:'Connect',leave:'Leave',code:'Game code',players:'Players',connecting:'Connecting…',hostHint:'type it on the other device',youAre:n=>`You are player ${n}`,followHost:'The host picks letters and mode.',joinedMsg:n=>`${n} joined!`,leftMsg:n=>`${n} left`,pl:n=>`Player ${n}`,nameL:'Your name',noMic:'No microphone access. Allow it or open the game in Chrome',micFile:'The microphone does not work when the game is opened from a file. Open it from an https:// link in Chrome',micDenied:'Microphone is blocked. Tap the lock left of the address → Permissions → Microphone → Allow, then reload',micNone:'No microphone found',micBusy:'The microphone is busy in another app (a call?)',camFile:'The camera works only from an https:// link in Chrome',camDenied:'Camera is blocked. Tap the lock left of the address → Permissions → Camera → Allow, then reload',camNone:'No camera found',camBusy:'The camera is busy in another app',voiceN:n=>`🎙️ voice with ${n}`,voiceFail:n=>`🔇 No voice with ${n} yet, trying again`,noAmmo:'Out of ammo! Collect a letter to get more',ammoPlus:n=>`+${n} ammo`,pwShield:'🛡️ Shield! Stops 5 shots',pwTurbo:'⚡ Turbo! 10 seconds',pwRapid:'🔥 Non-stop fire! 10 seconds',pwRepair:'💚 Good as new!',pwShieldS:'Shield',pwTurboS:'Turbo',pwRapidS:'Non-stop fire',pwRepairS:'Repair',pwPress:'press fire to use',pwOn:n=>`${n} is on!`,pwShieldD:'stops 5 shots',pwTurboD:'super speed for 10 seconds',pwRapidD:'10 seconds, ammo is free',pwRepairD:'good as new',lostMsg:'Connection lost — playing alone now',notFound:'The server works, but no game answered with this code. Check the code and that the other device pressed “Create game”',badCode:'The code has 4 digits',netFail:'Cannot reach the connection server. Try another network or open the file in Chrome',netNoLib:'No internet — playing together is not available',verMsg:'Different game versions — send the new file to every device',fullMsg:'This game already has 4 players',boomT:'Boom! The car broke',again:'Drive again!',hit:'Hits',hint:'Hint',menu:'Menu',voice:'en-US',botsL:'Robot rivals',botNone:'None',blEasy:'🐢 Easy',blMid:'🙂 Normal',blHard:'🔥 Hard',botNames:['Beep','Buzz','Zoom'],trail:'✨ Trail to the letter',viewL:'Flight view',view_behind:'Behind',view_flee:'Run away',view_charge:'Charge',themeL:'Flight look',theme_sky:'Sky',theme_tale:'Fairy tale',st_yaga:'Hut on chicken legs',stub_broom:'Flying on a broom is coming soon!',run_total:n=>`Letters caught: ${n}`,run_stars:n=>`⭐ Stars: ${n}`,run_ask:'Catch',run_next:'Next',run_left:'Left',run_right:'Right',back:'Back',isIt:"That's",newL:'New letter!',
+  good:['Well done!','Great job!','Super!','Awesome!','Yay!']}
 };
 
 let lang='ru',mode='free',running=false,score=0,target=null,lastT=null,hintT=0,hintOn=false,nextT=0,time=0,builtLang=null;
@@ -382,53 +381,21 @@ if(prefs.lang==='en')lang='en';if(prefs.mode==='find'||prefs.mode==='race')mode=
 function savePrefs(){try{localStorage.setItem('bukvomobil',JSON.stringify({lang,mode,car:carType,voice:prefs.voice,name:prefs.name||'',gfx:prefs.gfx??'auto',bots:botN,botLvl,trail:trailOn,runView,runTheme}))}catch(e){}}
 
 /* ---------- speech & sound ---------- */
-let voices=[];
-const SS=window.speechSynthesis;
-/* голоса-приколы macOS и роботы — в конец списка */
-const FUNNY=/albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|zarvox|trinoids|whisper|jester|organ|superstar|good news|deranged|hysterical|junior|ralph|fred|kathy|grandma|grandpa|rocko|eddy|flo\b|reed|sandy|shelley|novelty/i;
-function vScore(v,code){
-  const n=v.name;let s=0;
-  if(/natural|neural/i.test(n))s+=100;
-  if(/premium/i.test(n))s+=90;
-  if(/enhanced|улучш|расшир/i.test(n))s+=80;
-  if(/online/i.test(n))s+=40;
-  if(/google/i.test(n))s+=60;
-  if(/milena|svetlana|dariya|samantha|\bava\b|allison|jenny|aria|zoe|susan|karen|moira/i.test(n))s+=20;
-  if(FUNNY.test(n))s-=300;
-  if(v.lang.replace('_','-').toLowerCase()===code)s+=5;
-  return s;
-}
-function langVoices(){
-  const code=Tx().voice.toLowerCase(),c2=code.slice(0,2);
-  return voices.filter(v=>v.lang.replace('_','-').toLowerCase().startsWith(c2)).sort((a,b)=>vScore(b,code)-vScore(a,code));
-}
-function voiceFor(){const L=langVoices(),want=prefs.voice[lang];return L.find(v=>v.name===want)||L[0]||null}
+/* S2.0: say(id, params, {replace}) says a line of the catalogue (phrases/*.json, js/phrases.js) through the queue;
+   the device's voice itself lives in js/speech.js, nothing else talks to it */
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SPEECH=createSpeech({code:lg=>T[lg].voice,want:lg=>prefs.voice[lg],onVoices:()=>fillVoices()});
+const VOICEQ=createVoiceQueue({speak:(text,rate,done,p)=>{PHRASES.said(p);SPEECH.speak(text,{rate,lg:p.lg},done)},now:CLOCK.now,setTimeout:later,clearTimeout:unlater});
+const PHRASES=createPhrases({queue:VOICEQ,get lang(){return lang},alpha:lg=>lg==='en'?EN:RU});
+const say=PHRASES.say,saySoon={replace:true};   // saySoon: drop what still waits, this matters more
+/* silence at once: leaving to the menu, trying voices */
+function quiet(){PHRASES.hush();SPEECH.stop()}
 function fillVoices(){
   const sel=document.getElementById('voiceSel');if(!sel)return;
-  const L=langVoices(),cur=voiceFor();
+  const L=SPEECH.list(lang),cur=SPEECH.current(lang);
   sel.innerHTML=L.length?L.map((v,i)=>`<option value="${esc(v.name)}"${v===cur?' selected':''}>${esc(v.name)}${i===0?' ★':''}</option>`).join(''):`<option>${esc(Tx().noVoice)}</option>`;
   sel.disabled=!L.length;
 }
-if(SS){const lv=()=>{try{voices=SS.getVoices()}catch(e){}fillVoices()};lv();SS.onvoiceschanged=lv;}
-function say(text){
-  if(!SS)return;
-  try{
-    const u=new SpeechSynthesisUtterance(text),v=voiceFor();
-    u.lang=v?v.lang:Tx().voice;if(v)u.voice=v;
-    u.rate=.92;u.pitch=1.05;SS.cancel();SS.speak(u);
-  }catch(e){}
-}
-/* F2b: one utterance for the flight's voice queue: never cancels what is being said; done() when it ends */
-function speakOne(text,rate,done){
-  if(!SS){done();return}
-  try{
-    const u=new SpeechSynthesisUtterance(text),v=voiceFor();
-    u.lang=v?v.lang:Tx().voice;if(v)u.voice=v;
-    u.rate=rate;u.pitch=1.05;u.onend=u.onerror=()=>done();SS.speak(u);
-  }catch(e){done()}
-}
-const VOICEQ=createVoiceQueue({speak:speakOne,now:CLOCK.now,setTimeout:later,clearTimeout:unlater});
 let ac=null;
 function tone(f,d,type,v,when){
   if(!ac)return;const t=ac.currentTime+(when||0);
@@ -2077,7 +2044,7 @@ function updDebris(dt){
   if(carDead&&running){
     deadT+=dt;
     if(deadT>2.4&&!$('#boom').classList.contains('on')){
-      $('#boomScore').textContent=(mode==='free'?Tx().hit:Tx().got)+': '+score;$('#boom').classList.add('on');say(Tx().boomSay);
+      $('#boomScore').textContent=(mode==='free'?Tx().hit:Tx().got)+': '+score;$('#boom').classList.add('on');say('car.broken',{},saySoon);
     }
   }
   for(const d of debris){
@@ -2147,12 +2114,12 @@ function updFalling(dt){
 $('#again').addEventListener('click',()=>{autoFull();startGame()});
 /* ---------- gameplay ---------- */
 let cardTimer=0;
-function showCard(d,kind,extra){
+function showCard(d,kind,extra,big){
   const low=d[0].toLowerCase(),i=d[2].indexOf(low);
   const w=i<0?d[2]:d[2].slice(0,i)+'<b>'+d[2][i]+'</b>'+d[2].slice(i+1);
   const card=$('#card');
   card.className='';
-  card.innerHTML=(kind==='bad'?`<div class="ex">${Tx().isIt}</div>`:'')+`<div class="L">${d[0]}${low!==d[0]?low:''}</div><div class="row"><span class="pic">${d[3]}</span><span class="w">${w}</span></div>`+(extra?`<div class="ex">${extra}</div>`:'');
+  card.innerHTML=(kind==='bad'?`<div class="ex">${Tx().isIt}</div>`:'')+`<div class="L">${d[0]}${low!==d[0]?low:''}</div><div class="row"><span class="pic">${d[3]}</span><span class="w">${w}</span></div>`+(extra?`<div class="ex${big?' who':''}">${big?esc(extra):extra}</div>`:'');
   void card.offsetWidth;card.className='on'+(kind==='bad'?' bad':'');
   unlater(cardTimer);cardTimer=later(()=>card.className=kind==='bad'?'bad':'',2600);
 }
@@ -2172,7 +2139,7 @@ function useAmmo(){
   if(pw.rapid>0)return true;
   if(ammo>0){ammo--;updAmmo();return true}
   tone(180,.08,'square',.05);tone(140,.1,'square',.05,.08);
-  if(time>noAmmoT){noAmmoT=time+7;showBanner(Tx().noAmmo);say(Tx().noAmmoSay)}
+  if(time>noAmmoT){noAmmoT=time+7;showBanner(Tx().noAmmo);say('ammo.empty')}
   return false;
 }
 /* the panel on the left: ammo, then every power with what is left of it */
@@ -2202,7 +2169,7 @@ function reward(){
     [660,880,1320].forEach((f,i)=>tone(f,.18,'triangle',.08,i*.08));
     reward.t2=later(()=>pop.classList.remove('on'),2600);
   },1100);
-  later(()=>say(T['pw'+K+'S']+'! '+(k==='repair'?'':T.pwPressSay)),2600);
+  later(()=>say('power',{k}),2600);
 }
 /* fire pressed: switch on the oldest waiting power */
 function usePower(){
@@ -2259,23 +2226,24 @@ function hitFx(e){
     L.vel.set(e.nx*(6+e.sp*.6)+e.hx*e.sp*.4,9+e.sp*.35,e.nz*(6+e.sp*.6)+e.hz*e.sp*.4);
     L.spin.set(rnd(-8,8),rnd(-8,8),rnd(-8,8));
     burst(L.mesh.position,[L.c,'#ffffff'],22,1);if(me&&!e.r)car.v*=.8;repair(8);if(me){reward();LEARN.found(PROGRESS.found(L.d,e.r))}
-    if(mode==='free'){showCard(L.d,'good');say(Tx().phrase(L.d));popSnd()}
+    if(mode==='free'){showCard(L.d,'good');say('free',{d:L.d},saySoon);popSnd()}
     else{
-      const g=mode==='race'&&!me?Tx().gotIt(nameOf(e.by)):Tx().good[e.g]||Tx().good[0];showCard(L.d,me||mode!=='race'?'good':'bad',g);
-      if(e.win)raceWin(e.win);else{say(Tx().phrase(L.d)+' '+g);if(me||mode!=='race')winSnd();else badSnd()}
+      const other=mode==='race'&&!me,gi=Tx().good[e.g]?e.g:0;
+      showCard(L.d,other?'bad':'good',other?Tx().gotIt(nameOf(e.by)):Tx().good[gi],other);   // a player's name: on screen, big, never said
+      if(e.win)raceWin(e.win);else{if(other)say('got',{d:L.d,bot:botNo(e.by)},saySoon);else say('found',{d:L.d,praise:gi},saySoon);if(me||mode!=='race')winSnd();else badSnd()}
       pv.copy(L.mesh.position);burst(pv,PAL,40,1.3);target=null;$('#compass').classList.remove('on');
     }
   }else{
     L.state='wob';L.t=.7;L.cool=1.6;
     if(me){
       if(!e.r){car.v=-Math.sign(car.v||1)*Math.max(3,Math.abs(car.v)*.4);car.x-=e.nx*.8;car.z-=e.nz*.8}
-      if(target)say(Tx().wrong(L.d,target));showCard(L.d,'bad');badSnd();if(!e.r)LEARN.miss(PROGRESS.miss(L.d));
+      if(target)say('wrong',{d:target},saySoon);showCard(L.d,'bad');badSnd();if(!e.r)LEARN.miss(PROGRESS.miss(L.d));
     }
   }
 }
-function setTarget(li,intro){
+function setTarget(li,fresh){
   const L=letters[li];if(!L)return;
-  target=L.d;lastT=target;$('#tgtL').textContent=target[0];hintT=0;hintOn=false;say((intro?intro+' ':'')+Tx().ask(target));PROGRESS.start(target);
+  target=L.d;lastT=target;$('#tgtL').textContent=target[0];hintT=0;hintOn=false;say(fresh?'new':'task',{d:target},saySoon);PROGRESS.start(target);
 }
 /* the letter to find lands somewhere on the whole island, far from every player */
 function farSpot(L){
@@ -2300,7 +2268,7 @@ function nextTarget(){
   if(D&&(D.state==='off'||D.state==='idle'&&Math.hypot(D.x-L.x,D.z-L.z)>LEARN_CFG.decoyMax)){
     const sp=spotNear(L.x,L.z,null,LEARN_CFG.decoyMin,LEARN_CFG.decoyMax,D);if(sp)drop(D,sp);
   }
-  if(NL){fanfareSnd();showCard(NL.d,'good',Tx().newL);setTarget(L.i,Tx().newL+' '+NL.d[1]+'.')}
+  if(NL){fanfareSnd();showCard(NL.d,'good',Tx().newL);setTarget(L.i,true)}
   else setTarget(L.i);
   netSend({t:'target',li:L.i});
 }
@@ -2328,7 +2296,7 @@ const PROGRESS=createProgress({get lang(){return lang},get active(){return learn
 const LEARN=createLearn({progress:PROGRESS,rnd:RNG.stream('learn'),get lang(){return lang},get active(){return learning()},alpha:lg=>lg==='en'?EN:RU});
 const TRAIL=createTrail({THREE,scene,gnd,hgt,terrain:TERR,waterY:.1,targetLetter,get active(){return running&&!carDead&&mode==='find'&&!!target},car,get time(){return time}});
 /* H1: stations — parking circles that launch a mode; the car comes back next to the same circle */
-const STATIONS=createStations({THREE,scene,cam,gnd,padOf,DEV,setTimeout:later,clearTimeout:unlater,say:t=>say(t),T:()=>Tx(),
+const STATIONS=createStations({THREE,scene,cam,gnd,padOf,DEV,setTimeout:later,clearTimeout:unlater,say,T:()=>Tx(),
   placeCar:(x,z,h)=>{const y=gnd(x,z);Object.assign(car,{x,z,h,v:0,y,vy:0,steer:0,lastG:y,pitch:0,roll:0,onRamp:false});updCar(0);updCam(0,true)},
   clearInput:()=>{for(const k in inp)inp[k]=0;fireHeld=false},
   get time(){return time},car,get carDead(){return carDead},get running(){return running},get mode(){return mode},get net(){return net},get lang(){return lang}});
@@ -2345,7 +2313,7 @@ const LESSON={
   miss:d=>LEARN.miss(PROGRESS.miss(d)),
   celebrate:d=>{fanfareSnd();showCard(d,'good',Tx().newL)},
 };
-const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say:t=>say(t),voice:VOICEQ,tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
+const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say,hush:()=>PHRASES.hush(),tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
 STATIONS.register('broom',RUNNER);
 TRAIL.setEnabled(trailOn);
 
@@ -2387,14 +2355,14 @@ function startGame(){
   $('#scoreL').textContent=mode==='free'?Tx().hit:Tx().got;
   $('#targetBox').hidden=mode==='free';$('#compass').classList.remove('on');
   running=true;hornCool=0;document.body.classList.remove('menu');updCar(0);updCam(0,true);savePrefs();
-  if(mode!=='free'){if(!isClient()&&!target&&nextT<=0)nextT=.5;else if(target)$('#tgtL').textContent=target[0]}else say(lang==='ru'?'Поехали!':"Let's go!");
+  if(mode!=='free'){if(!isClient()&&!target&&nextT<=0)nextT=.5;else if(target)$('#tgtL').textContent=target[0]}else say('start',{},saySoon);
 }
 $('#go').addEventListener('click',()=>goClick());
-$('#menuBtn').addEventListener('click',()=>{STATIONS.reset();running=false;document.body.classList.add('menu');if(SS)SS.cancel();for(const k in inp)inp[k]=0});
-$('#repeat').addEventListener('click',()=>{if(target)say(Tx().ask(target))});
+$('#menuBtn').addEventListener('click',()=>{STATIONS.reset();running=false;document.body.classList.add('menu');quiet();for(const k in inp)inp[k]=0});
+$('#repeat').addEventListener('click',()=>{if(target)say('task',{d:target},saySoon)});
 $('#hintBtn').addEventListener('click',()=>{hintOn=true});
-$('#voiceSel').addEventListener('change',e=>{prefs.voice[lang]=e.target.value;savePrefs();say(Tx().test)});
-$('#voiceTest').addEventListener('click',()=>say(Tx().test));
+$('#voiceSel').addEventListener('change',e=>{prefs.voice[lang]=e.target.value;savePrefs();quiet();say('hello')});
+$('#voiceTest').addEventListener('click',()=>{quiet();say('hello')});
 $('#horn').addEventListener('pointerdown',e=>{e.preventDefault();horn()});
 /* hold the fire button (or F) to keep shooting */
 let fireHeld=false;
@@ -2505,7 +2473,7 @@ function updPlaces(){
     if(d<P.rp+25){
       if(!P.inside){P.inside=true;
         if(time-P.last>40){P.last=time;const n=LMK[P.id],b=$('#banner');b.textContent=n.icon+' '+n[lang];b.classList.add('on');
-          unlater(bannerT);bannerT=later(()=>b.classList.remove('on'),3500);if(!(SS&&SS.speaking))say(n[lang])}}
+          unlater(bannerT);bannerT=later(()=>b.classList.remove('on'),3500);if(!VOICEQ.busy())say('place',{id:P.id})}}
     }else if(d>P.rp+45)P.inside=false;
   }
 }
@@ -2590,7 +2558,7 @@ async function hostGame(){
     if(net!==n){c.end(true);return}
     n.mq=c;n.code=String(1+i*3+Math.floor(Math.random()*3))+String(Math.floor(Math.random()*1000)).padStart(3,'0');
     n.base=TOPIC+n.code+'/';listen();netStep(n,'3/3 подписка');
-    let subd=false;const ok=()=>{if(subd||net!==n)return;subd=true;n.ready=true;updNetUI();say(Tx().code+': '+n.code.split('').join(' '))};
+    let subd=false;const ok=()=>{if(subd||net!==n)return;subd=true;n.ready=true;updNetUI();say('code',{code:n.code})};
     try{c.subscribe([n.base+'h',n.base+'c'],{qos:0},ok)}catch(e){}
     setTimeout(ok,4000);
     return;
@@ -2675,7 +2643,7 @@ function clientData(d){
       for(const [i,x,z] of d.D||[]){const o=findObst(i,x,z);if(o&&!o.dead)hideInst(o)}
       target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target)$('#tgtL').textContent=target[0];
       updNetUI();startGame();showBanner(Tx().youAre(d.num)+'!');
-      if(target)later(()=>say(Tx().ask(target)),900);
+      if(target)later(()=>{if(target)say('task',{d:target},saySoon)},900);
       break;}
     case 'pl':net.count=d.n;updNetUI();break;
     case 'set':{
@@ -3091,13 +3059,15 @@ function drawBoard(){
 function raceWin(id){
   const me=id===myId(),txt=me?Tx().youWin:Tx().winMsg(nameOf(id));
   const w=$('#win');w.textContent=txt;w.classList.add('on');later(()=>w.classList.remove('on'),5000);
-  say(txt.replace(/[^\p{L}\p{N}\s!]/gu,''));winSnd();
+  say('win',{me,bot:botNo(id)},saySoon);winSnd();
   for(let i=0;i<5;i++)later(()=>{pv.set(car.x+rnd(-6,6),car.y+rnd(4,8),car.z+rnd(-6,6));burst(pv,PAL,30,1.2)},i*350);
   if(!isClient()){nextT=8;later(()=>{if(mode!=='race')return;board.clear();updScore();hostBroadcast({t:'board',sc:[]});showBanner(Tx().newRound)},7000)}
 }
 /* ---------- names ---------- */
 const cleanName=v=>String(v||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
 let myName=cleanName(prefs.name);
+/* a robot's number 1…3 (its name is in the phrase catalogue), 0 for a person */
+const botNo=id=>{const r=remotes.get(id);return r&&r.bot?r.num-1:0};
 function nameOf(id){
   if(id===myId())return myName||Tx().pl((net&&net.num)||1);
   const r=remotes.get(id);if(r)return r.nm||Tx().pl(r.num);
@@ -3466,9 +3436,8 @@ applyTexts();
 const fontReady=document.fonts&&document.fonts.load?Promise.race([document.fonts.load('900 100px Nunito','АБВ'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve();
 fontReady.catch(()=>{}).then(()=>{if(builtLang!==lang)buildLetters()});
 if(/[?&]debug/.test(location.search))window.__g={pw,nextTarget,farSpot,boomFx,get hdB(){return hdB},rustle,car,PADS,BRIDGES,RAMPS,get letters(){return letters},gnd,hgt,snap:()=>{updCar(0);updCam(0,true)},step:dt=>updCar(dt),ltick:dt=>{time+=dt;updLetters(dt)},inp,obst,fx:dt=>{time+=dt;updFalling(dt);updDebris(dt);updParts(dt);updCarDamage(dt);updCam(dt)},horn:()=>{hornCool=0;horn()},get hp(){return car.hp},get dead(){return carDead},get CAR(){return CAR},get net(){return net},remotes,hit:(i,nx,nz)=>hit(letters[i],nx,nz),smash:i=>smash(obst[i],1,0),get mode(){return mode},fire:p=>{fireCool=0;fire(p)},get shots(){return shots},board,takeShot,get spawnT(){return spawnT},get zaps(){return zaps},voice,get myName(){return myName},get gfx(){return {pref:gfxPref,lvl:gfxLvl,pr:renderer.getPixelRatio(),sh:sun.shadow.mapSize.x}},hostDrop:id=>hostDrop(id),mk:makeCar,morph:morphCar,botSim:sec=>{for(let t=0;t<sec;t+=.05){time+=.05;updBots(.05);updRemotes(.05);updLetters(.05);if(mode!=='free')updFind(.05)}},get eng(){return eng},set spawnT(v){spawnT=v},get score(){return score},get target(){return target},genMs:Math.round(performance.now()-T0),get trail(){return TRAIL.info()},TRAIL,get progress(){return PROGRESS},learn:LEARN,stations:{get list(){return STATIONS.list},get current(){return STATIONS.current},enter:id=>STATIONS.enter(id),info:()=>STATIONS.info(),tick:dt=>{time+=dt;STATIONS.update(dt)},STATIONS},runner:RUNNER.hook,RUNNER,voiceQ:VOICEQ,
-  // F2b: every phrase the flight can say about each letter that opens, in order: [{k, name, kinds:{task:[…], …}}]
-  flightLines:lg=>LEARN_ORDER[lg].map(k=>{const d=(lg==='en'?EN:RU).find(e=>e[0]===k);
-    return {k,name:d[1],kinds:Object.fromEntries(['task','new','wrong','again','hintL','hintR'].map(n=>[n,flightLines(T[lg],d,n).map(p=>p.text)]))}}),get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v},
+// S2.0: the phrase catalogue (all(lg), log, build); hitFx and raceWin, to hear a race without a network
+  phrases:PHRASES,hitFx,raceWin,get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v},
   // T1: the virtual clock (?clock=manual) and the seed (?seed=): adv(sec) moves the game, render() draws a frame now
   adv:sec=>advance(sec),render:()=>{draw();dirty=false},clock:CLOCK,seed:SEED,get time(){return time}};
 requestAnimationFrame(frame);
