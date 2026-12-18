@@ -70,7 +70,8 @@ export function createStations(ctx){
     busy=false,        // the mode owns the frame
     phase='idle',      // idle | in (fading to the mode) | on | out (fading back)
     activeMode=null,timers=[];
-  const later=(f,ms)=>{const id=setTimeout(()=>{timers=timers.filter(t=>t!==id);f()},ms);timers.push(id)};
+  const setT=ctx.setTimeout||((f,ms)=>setTimeout(f,ms)),clearT=ctx.clearTimeout||(id=>clearTimeout(id));   // T1: the virtual clock in tests
+  const later=(f,ms)=>{const id=setT(()=>{timers=timers.filter(t=>t!==id);f()},ms);timers.push(id)};
   const fade=on=>{if(fadeEl)fadeEl.classList.toggle('on',on)};
   const allowed=s=>ctx.running&&ctx.mode==='free'&&!ctx.net&&(!s.dev||ctx.DEV);
 
@@ -103,7 +104,7 @@ export function createStations(ctx){
   }
   // back to the menu or a new game: close whatever is open, no fade
   function reset(){
-    timers.forEach(clearTimeout);timers=[];
+    timers.forEach(id=>clearT(id));timers=[];
     if(activeMode){try{activeMode.stop&&activeMode.stop()}catch(e){console.error(e)}}
     busy=false;phase='idle';activeMode=null;cur=null;fade(false);
     for(const s of list){s.hold=0;s.armed=true;s.asked=false;setFill(s,0)}
@@ -131,13 +132,11 @@ export function createStations(ctx){
       setFill(s,s.hold/HOLD);
     }
   }
-  // the mode's own loop while busy; returns false if the mode draws nothing (canvas keeps the island)
-  function frame(dt){
-    const m=activeMode;
-    if(m&&m.update)m.update(dt);
-    if(m&&m.render){m.render();return true}
-    return false;
-  }
+  // the mode's own loop while busy: step(dt) moves it, draw() draws it; draw() returns false if the mode draws
+  // nothing (canvas keeps the island). T1: separate, so the test's virtual clock can move it without drawing.
+  function step(dt){const m=activeMode;if(m&&m.update)m.update(dt)}
+  function draw(){const m=activeMode;if(m&&m.render){m.render();return true}return false}
+  function frame(dt){step(dt);return draw()}
   function drawMap(x,w2m){
     for(const s of list){
       if(!s.visible)continue;
@@ -151,7 +150,7 @@ export function createStations(ctx){
 
   return {
     register(name,mode){modes.set(name,mode)},
-    update,frame,drawMap,enter,reset,
+    update,frame,step,draw,drawMap,enter,reset,
     get busy(){return busy},
     get phase(){return phase},
     get current(){return cur&&cur.id},

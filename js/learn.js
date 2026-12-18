@@ -53,7 +53,7 @@ export function createLearn(ctx){
   /* weighted choice among candidate letters L (objects with .d) */
   function pickWeighted(list){
     const w=list.map(L=>CFG.weight[box(L.d[0])]??1),sum=w.reduce((a,b)=>a+b,0);
-    let r=Math.random()*sum;
+    let r=(ctx.rnd||Math.random)()*sum;   // T1: a seeded stream with ?debug&seed
     for(let i=0;i<list.length;i++){r-=w[i];if(r<0)return list[i]}
     return list[list.length-1];
   }

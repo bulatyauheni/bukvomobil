@@ -326,9 +326,19 @@ import {createStations} from './js/stations.js?v=dev';
 import {createRunner} from './js/runner.js?v=dev';
 import {lines as flightLines} from './js/runner-letters.js?v=dev';
 import {createVoiceQueue} from './js/voice-queue.js?v=dev';
+import {createRng,createClock} from './js/sim.js?v=dev';
 {
 const T0=performance.now();
 const DEV=/[?&]dev/.test(location.search); // ?dev: unfinished features, hidden from players
+/* T1: the deterministic test mode, only with ?debug. ?seed=<n>: every random draw of the game from one seed (named
+   streams: the island's Math.random, learn, runner); ?clock=manual: game time and the game's timers
+   on a virtual clock moved by window.__g.adv(), the page's frames only draw. Without them nothing changes. */
+const DEBUG=/[?&]debug/.test(location.search),QS=new URLSearchParams(location.search);
+const SEED=DEBUG&&/^-?\d+$/.test(QS.get('seed')||'')?+QS.get('seed'):null;
+const RNG=createRng(SEED),CLOCK=createClock({manual:DEBUG&&QS.get('clock')==='manual'});
+// the island's draws (and three.js object ids, its MathUtils is frozen) take Math.random; learn and runner have their own
+if(SEED!==null)Math.random=RNG.stream('island');
+const later=(f,ms)=>CLOCK.setTimeout(f,ms),unlater=id=>CLOCK.clearTimeout(id);   // the game's own timers (not the network's)
 // Russian plural: ruN(5,'букву','буквы','букв') → 'букв'
 const cap=w=>w.charAt(0).toUpperCase()+w.slice(1);   // F2b: "эм" → "Эм!" at the start of a phrase
 const ruN=(n,one,few,many)=>n%10===1&&n%100!==11?one:n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?few:many;
@@ -418,7 +428,7 @@ function speakOne(text,rate,done){
     u.rate=rate;u.pitch=1.05;u.onend=u.onerror=()=>done();SS.speak(u);
   }catch(e){done()}
 }
-const VOICEQ=createVoiceQueue({speak:speakOne,now:()=>performance.now()/1000});
+const VOICEQ=createVoiceQueue({speak:speakOne,now:CLOCK.now,setTimeout:later,clearTimeout:unlater});
 let ac=null;
 function tone(f,d,type,v,when){
   if(!ac)return;const t=ac.currentTime+(when||0);
@@ -2053,7 +2063,7 @@ function updCarDamage(dt){
 }
 function explode(){
   carDead=true;deadT=0;for(const k in inp)inp[k]=0;
-  boomSnd();shake=1.8;const f=$('#flash');f.classList.add('on');setTimeout(()=>f.classList.remove('on'),60);
+  boomSnd();shake=1.8;const f=$('#flash');f.classList.add('on');later(()=>f.classList.remove('on'),60);
   pv.set(car.x,car.y+1.5,car.z);boomFx(pv,1.6);burst(pv,['#3b3f45','#ff7a1a','#ffd23f'],18,1.2);
   /* the car flies apart */
   const parts=[...CAR.body.children,...CAR.wheels.map(w=>w.pivot)];
@@ -2144,7 +2154,7 @@ function showCard(d,kind,extra){
   card.className='';
   card.innerHTML=(kind==='bad'?`<div class="ex">${Tx().isIt}</div>`:'')+`<div class="L">${d[0]}${low!==d[0]?low:''}</div><div class="row"><span class="pic">${d[3]}</span><span class="w">${w}</span></div>`+(extra?`<div class="ex">${extra}</div>`:'');
   void card.offsetWidth;card.className='on'+(kind==='bad'?' bad':'');
-  clearTimeout(cardTimer);cardTimer=setTimeout(()=>card.className=kind==='bad'?'bad':'',2600);
+  unlater(cardTimer);cardTimer=later(()=>card.className=kind==='bad'?'bad':'',2600);
 }
 function updScore(){$('#scoreN').textContent=mode==='race'?((board.get(myId())||{}).n||0)+'/'+WIN:score;drawBoard()}
 /* I bumped a letter: a joined player asks the host, the host (or a solo player) decides right away */
@@ -2186,13 +2196,13 @@ function reward(){
   if(k==='repair')repair(100);else{pw.q.push(k);if(pw.q.length>3)pw.q.shift()}
   updAmmo();
   const K=k[0].toUpperCase()+k.slice(1),ico={shield:'🛡️',turbo:'⚡',rapid:'🔥',repair:'💚'}[k],pop=$('#pwPop');
-  clearTimeout(reward.t);clearTimeout(reward.t2);
-  reward.t=setTimeout(()=>{
+  unlater(reward.t);unlater(reward.t2);
+  reward.t=later(()=>{
     pop.innerHTML=`<b>${ico}</b>${T['pw'+K+'S']}<small>${T['pw'+K+'D']}</small>${k==='repair'?'':`<small class="key">${T.pwPress}</small>`}<em>${$('#fireIco').textContent} ${T.ammoPlus(add)}</em>`;pop.classList.add('on');
     [660,880,1320].forEach((f,i)=>tone(f,.18,'triangle',.08,i*.08));
-    reward.t2=setTimeout(()=>pop.classList.remove('on'),2600);
+    reward.t2=later(()=>pop.classList.remove('on'),2600);
   },1100);
-  setTimeout(()=>say(T['pw'+K+'S']+'! '+(k==='repair'?'':T.pwPressSay)),2600);
+  later(()=>say(T['pw'+K+'S']+'! '+(k==='repair'?'':T.pwPressSay)),2600);
 }
 /* fire pressed: switch on the oldest waiting power */
 function usePower(){
@@ -2315,10 +2325,10 @@ let flightOn=false;
 const learning=()=>!net&&(mode==='find'||flightOn);
 const PROGRESS=createProgress({get lang(){return lang},get active(){return learning()},get hint(){return !flightOn&&(hintOn||hintT>25)},get elapsed(){return flightOn?RUNNER.taskSec:hintT},get src(){return flightOn?'flight':'island'},learn:()=>LEARN,debug:/[?&]debug/.test(location.search)});
 /* S3.2: Leitner boxes and the open letter set, same scope as PROGRESS (js/learn.js) */
-const LEARN=createLearn({progress:PROGRESS,get lang(){return lang},get active(){return learning()},alpha:lg=>lg==='en'?EN:RU});
+const LEARN=createLearn({progress:PROGRESS,rnd:RNG.stream('learn'),get lang(){return lang},get active(){return learning()},alpha:lg=>lg==='en'?EN:RU});
 const TRAIL=createTrail({THREE,scene,gnd,hgt,terrain:TERR,waterY:.1,targetLetter,get active(){return running&&!carDead&&mode==='find'&&!!target},car,get time(){return time}});
 /* H1: stations — parking circles that launch a mode; the car comes back next to the same circle */
-const STATIONS=createStations({THREE,scene,cam,gnd,padOf,DEV,say:t=>say(t),T:()=>Tx(),
+const STATIONS=createStations({THREE,scene,cam,gnd,padOf,DEV,setTimeout:later,clearTimeout:unlater,say:t=>say(t),T:()=>Tx(),
   placeCar:(x,z,h)=>{const y=gnd(x,z);Object.assign(car,{x,z,h,v:0,y,vy:0,steer:0,lastG:y,pitch:0,roll:0,onRamp:false});updCar(0);updCam(0,true)},
   clearInput:()=>{for(const k in inp)inp[k]=0;fireHeld=false},
   get time(){return time},car,get carDead(){return carDead},get running(){return running},get mode(){return mode},get net(){return net},get lang(){return lang}});
@@ -2335,7 +2345,7 @@ const LESSON={
   miss:d=>LEARN.miss(PROGRESS.miss(d)),
   celebrate:d=>{fanfareSnd();showCard(d,'good',Tx().newL)},
 };
-const RUNNER=createRunner({THREE,renderer,say:t=>say(t),voice:VOICEQ,tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
+const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say:t=>say(t),voice:VOICEQ,tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
 STATIONS.register('broom',RUNNER);
 TRAIL.setEnabled(trailOn);
 
@@ -2488,14 +2498,14 @@ function drawMap(){
   mapX.fillStyle=PCOL[((net&&net.num)||1)-1];mapX.strokeStyle='#ffffff';mapX.lineWidth=3;
   mapX.beginPath();mapX.moveTo(0,-11);mapX.lineTo(8,8);mapX.lineTo(0,4);mapX.lineTo(-8,8);mapX.closePath();mapX.stroke();mapX.fill();mapX.restore();
 }
-function showBanner(txt){const b=$('#banner');b.textContent=txt;b.classList.add('on');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),3500)}
+function showBanner(txt){const b=$('#banner');b.textContent=txt;b.classList.add('on');unlater(bannerT);bannerT=later(()=>b.classList.remove('on'),3500)}
 function updPlaces(){
   for(const P of PADS){
     const d=Math.hypot(car.x-P.x,car.z-P.z);
     if(d<P.rp+25){
       if(!P.inside){P.inside=true;
         if(time-P.last>40){P.last=time;const n=LMK[P.id],b=$('#banner');b.textContent=n.icon+' '+n[lang];b.classList.add('on');
-          clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),3500);if(!(SS&&SS.speaking))say(n[lang])}}
+          unlater(bannerT);bannerT=later(()=>b.classList.remove('on'),3500);if(!(SS&&SS.speaking))say(n[lang])}}
     }else if(d>P.rp+45)P.inside=false;
   }
 }
@@ -2665,7 +2675,7 @@ function clientData(d){
       for(const [i,x,z] of d.D||[]){const o=findObst(i,x,z);if(o&&!o.dead)hideInst(o)}
       target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target)$('#tgtL').textContent=target[0];
       updNetUI();startGame();showBanner(Tx().youAre(d.num)+'!');
-      if(target)setTimeout(()=>say(Tx().ask(target)),900);
+      if(target)later(()=>say(Tx().ask(target)),900);
       break;}
     case 'pl':net.count=d.n;updNetUI();break;
     case 'set':{
@@ -3036,7 +3046,7 @@ function takeShot(d){
   const W=WEAP[d.w]||{};
   car.v*=W.slow??.85;car.x+=(+d.dx||0)*(W.knock??.15);car.z+=(+d.dz||0)*(W.knock??.15);
   if(d.w==='monster'){car.vy=Math.max(car.vy||0,7);pv.set(car.x,car.y+1.5,car.z);burst(pv,['#cff6ff','#4cc9ff'],10,.5)}
-  const f=$('#hitfx');f.classList.add('on');clearTimeout(takeShot.t);takeShot.t=setTimeout(()=>f.classList.remove('on'),90);
+  const f=$('#hitfx');f.classList.add('on');unlater(takeShot.t);takeShot.t=later(()=>f.classList.remove('on'),90);
   hurt(n);
   if(carDead){const r=remotes.get(d.f);showBanner(Tx().killedYou(nameOf(d.f)));netSend({t:'kill',to:d.f})}
 }
@@ -3080,10 +3090,10 @@ function drawBoard(){
 }
 function raceWin(id){
   const me=id===myId(),txt=me?Tx().youWin:Tx().winMsg(nameOf(id));
-  const w=$('#win');w.textContent=txt;w.classList.add('on');setTimeout(()=>w.classList.remove('on'),5000);
+  const w=$('#win');w.textContent=txt;w.classList.add('on');later(()=>w.classList.remove('on'),5000);
   say(txt.replace(/[^\p{L}\p{N}\s!]/gu,''));winSnd();
-  for(let i=0;i<5;i++)setTimeout(()=>{pv.set(car.x+rnd(-6,6),car.y+rnd(4,8),car.z+rnd(-6,6));burst(pv,PAL,30,1.2)},i*350);
-  if(!isClient()){nextT=8;setTimeout(()=>{if(mode!=='race')return;board.clear();updScore();hostBroadcast({t:'board',sc:[]});showBanner(Tx().newRound)},7000)}
+  for(let i=0;i<5;i++)later(()=>{pv.set(car.x+rnd(-6,6),car.y+rnd(4,8),car.z+rnd(-6,6));burst(pv,PAL,30,1.2)},i*350);
+  if(!isClient()){nextT=8;later(()=>{if(mode!=='race')return;board.clear();updScore();hostBroadcast({t:'board',sc:[]});showBanner(Tx().newRound)},7000)}
 }
 /* ---------- names ---------- */
 const cleanName=v=>String(v||'').replace(/[\u0000-\u001f<>]/g,'').trim().slice(0,12);
@@ -3101,7 +3111,7 @@ const voice={stream:null,pcs:new Map(),audios:new Map(),want:false,talking:false
 function micErr(e,cam){
   const n=e&&e.name||'',T=Tx(),k=cam?'cam':'mic';
   const t=!window.isSecureContext||!navigator.mediaDevices?T[k+'File']:n==='NotAllowedError'||n==='SecurityError'?T[k+'Denied']:n==='NotFoundError'||n==='OverconstrainedError'?T[k+'None']:n==='NotReadableError'||n==='AbortError'?T[k+'Busy']:(cam?T.camNone:T.noMic)+(n?' ('+n+')':'');
-  showBanner(t);const b=$('#banner');clearTimeout(bannerT);bannerT=setTimeout(()=>b.classList.remove('on'),9000);
+  showBanner(t);const b=$('#banner');unlater(bannerT);bannerT=later(()=>b.classList.remove('on'),9000);
 }
 async function micStart(){
   if(voice.stream)return true;
@@ -3413,11 +3423,21 @@ function botTick(id,r,b,dt){
   r.tg=[b.x,b.y,b.z,b.h,b.pitch,b.roll,b.steer,b.v,b.tur];
 }
 /* ---------- loop ---------- */
-let last=performance.now();
+let last=performance.now(),dirty=true;
 function frame(now){
   requestAnimationFrame(frame);
-  const rdt=(now-last)/1000,dt=Math.min(.05,rdt);last=now;time+=dt;gfxTick(rdt);
-  if(STATIONS.busy){STATIONS.frame(dt);return}   // a station's mode owns the frame: the island is paused
+  const rdt=(now-last)/1000;last=now;
+  // T1 (?debug&clock=manual): the test moves the game (__g.adv) and asks for frames (__g.render); a page frame
+  // draws only after the game moved. A software-rendered frame is slow, so no idle redraws.
+  if(CLOCK.manual){if(dirty){dirty=false;draw()}return}
+  gfxTick(rdt);
+  sim(Math.min(.05,rdt));
+  draw();
+}
+/* one step of the game: the island, or the station's mode that owns the frame */
+function sim(dt){
+  time+=dt;
+  if(STATIONS.busy){STATIONS.step(dt);return}   // a station's mode owns the frame: the island is paused
   updFalling(dt);updDebris(dt);updBots(dt);updRemotes(dt);if(fireHeld&&running)fire();updShots(dt);updFx(dt);updEngine();netTick(dt);
   if(running&&carDead){updCam(dt)}
   else if(running){updCar(dt);updCarDamage(dt);updCam(dt);updPlaces();if(mode!=='free')updFind(dt);if(++mapTick%2===0)drawMap()}
@@ -3431,7 +3451,16 @@ function frame(now){
   const cx=running?car.x:0,cz=running?car.z:0;
   sun.position.set(cx+40,70,cz+25);sun.target.position.set(cx,0,cz);
   updHD();
+}
+function draw(){
+  if(STATIONS.busy){STATIONS.draw();return}
   renderer.render(scene,cam);
+}
+/* T1: the test's step of game time on the virtual clock (?debug&clock=manual): timers that fall due fire in step
+   with the game, as they would between frames */
+function advance(sec,dt=.05){
+  for(let t=0;t<sec-1e-9;t+=dt){const h=Math.min(dt,sec-t);CLOCK.advance(h);sim(h)}
+  dirty=true;
 }
 applyTexts();
 const fontReady=document.fonts&&document.fonts.load?Promise.race([document.fonts.load('900 100px Nunito','АБВ'),new Promise(r=>setTimeout(r,2500))]):Promise.resolve();
@@ -3439,7 +3468,9 @@ fontReady.catch(()=>{}).then(()=>{if(builtLang!==lang)buildLetters()});
 if(/[?&]debug/.test(location.search))window.__g={pw,nextTarget,farSpot,boomFx,get hdB(){return hdB},rustle,car,PADS,BRIDGES,RAMPS,get letters(){return letters},gnd,hgt,snap:()=>{updCar(0);updCam(0,true)},step:dt=>updCar(dt),ltick:dt=>{time+=dt;updLetters(dt)},inp,obst,fx:dt=>{time+=dt;updFalling(dt);updDebris(dt);updParts(dt);updCarDamage(dt);updCam(dt)},horn:()=>{hornCool=0;horn()},get hp(){return car.hp},get dead(){return carDead},get CAR(){return CAR},get net(){return net},remotes,hit:(i,nx,nz)=>hit(letters[i],nx,nz),smash:i=>smash(obst[i],1,0),get mode(){return mode},fire:p=>{fireCool=0;fire(p)},get shots(){return shots},board,takeShot,get spawnT(){return spawnT},get zaps(){return zaps},voice,get myName(){return myName},get gfx(){return {pref:gfxPref,lvl:gfxLvl,pr:renderer.getPixelRatio(),sh:sun.shadow.mapSize.x}},hostDrop:id=>hostDrop(id),mk:makeCar,morph:morphCar,botSim:sec=>{for(let t=0;t<sec;t+=.05){time+=.05;updBots(.05);updRemotes(.05);updLetters(.05);if(mode!=='free')updFind(.05)}},get eng(){return eng},set spawnT(v){spawnT=v},get score(){return score},get target(){return target},genMs:Math.round(performance.now()-T0),get trail(){return TRAIL.info()},TRAIL,get progress(){return PROGRESS},learn:LEARN,stations:{get list(){return STATIONS.list},get current(){return STATIONS.current},enter:id=>STATIONS.enter(id),info:()=>STATIONS.info(),tick:dt=>{time+=dt;STATIONS.update(dt)},STATIONS},runner:RUNNER.hook,RUNNER,voiceQ:VOICEQ,
   // F2b: every phrase the flight can say about each letter that opens, in order: [{k, name, kinds:{task:[…], …}}]
   flightLines:lg=>LEARN_ORDER[lg].map(k=>{const d=(lg==='en'?EN:RU).find(e=>e[0]===k);
-    return {k,name:d[1],kinds:Object.fromEntries(['task','new','wrong','again','hintL','hintR'].map(n=>[n,flightLines(T[lg],d,n).map(p=>p.text)]))}}),get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v}};
+    return {k,name:d[1],kinds:Object.fromEntries(['task','new','wrong','again','hintL','hintR'].map(n=>[n,flightLines(T[lg],d,n).map(p=>p.text)]))}}),get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v},
+  // T1: the virtual clock (?clock=manual) and the seed (?seed=): adv(sec) moves the game, render() draws a frame now
+  adv:sec=>advance(sec),render:()=>{draw();dirty=false},clock:CLOCK,seed:SEED,get time(){return time}};
 requestAnimationFrame(frame);
 }
 </script>

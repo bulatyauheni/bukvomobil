@@ -99,7 +99,7 @@ function tale(THREE){
   addOutlines(g,{t:.028,color:0x2a1d1a});
   function update(dt,s){
     // the tail rises and waves with the speed; a sideways move swings it out of the turn
-    const f=s.flying?1:.4,T=s.dist*.55+performance.now()/1000*.8*f;
+    const f=s.flying?1:.4,T=s.dist*.55+(s.now??performance.now()/1000)*.8*f;
     tail.forEach((p,i)=>{
       p.rotation.x=(i?-.05:-.35)+Math.sin(T*2.6-i*.9)*(.16+.035*i)*f;
       p.rotation.y=Math.max(-.5,Math.min(.5,s.vx*.03))*(i?.35:1)+Math.sin(T*1.7-i*.7)*.08*f;

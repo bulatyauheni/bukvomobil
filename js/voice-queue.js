@@ -7,7 +7,8 @@
 //     spoken finishes), and a part with ok() is skipped if ok() is false when its turn comes.
 //
 // createVoiceQueue(ctx): ctx.speak(text, rate, done) starts one utterance and calls done() once when it ends
-// (or fails); ctx.now() → seconds. If done never comes (some browsers drop onend), a timer by the text length
+// (or fails); ctx.now() → seconds; ctx.setTimeout / ctx.clearTimeout (optional, T1: the test's virtual clock;
+// window's by default). If done never comes (some browsers drop onend), a timer by the text length
 // moves the queue on.
 //
 // push(parts, {replace}) — parts: [{text, rate?, pause?, ok?}]; the first part of a push waits at least gap
@@ -24,25 +25,25 @@ export const VOICE_CFG={
 };
 
 export function createVoiceQueue(ctx){
-  const C=VOICE_CFG;
+  const C=VOICE_CFG,setT=ctx.setTimeout||((f,ms)=>setTimeout(f,ms)),clearT=ctx.clearTimeout||(id=>clearTimeout(id));
   let q=[],speaking=null,lastEnd=-1e9,timer=0,fallback=0;
   const log=[];   // the last pushes, for the test hook: {t, texts, replace}
 
   function pump(){
-    clearTimeout(timer);timer=0;
+    clearT(timer);timer=0;
     if(speaking)return;
     while(q.length&&q[0].ok&&!q[0].ok())q.shift();
     if(!q.length)return;
     const p=q[0],wait=lastEnd+p.wait-ctx.now();
-    if(wait>.005){timer=setTimeout(pump,wait*1000);return}
+    if(wait>.005){timer=setT(pump,wait*1000);return}
     q.shift();
     const rate=p.rate||C.rate;speaking=p;
     let over=false;
     const done=()=>{
       if(over)return;
-      over=true;clearTimeout(fallback);speaking=null;lastEnd=ctx.now();pump();
+      over=true;clearT(fallback);speaking=null;lastEnd=ctx.now();pump();
     };
-    fallback=setTimeout(done,Math.min(C.maxWait,.6+p.text.length*C.perChar/rate)*1000);
+    fallback=setT(done,Math.min(C.maxWait,.6+p.text.length*C.perChar/rate)*1000);
     try{ctx.speak(p.text,rate,done)}catch(e){done()}
   }
   function push(parts,o={}){
@@ -51,6 +52,6 @@ export function createVoiceQueue(ctx){
     parts.forEach((p,i)=>q.push({...p,wait:i===0?C.gap:(p.pause??C.inPause)}));
     pump();
   }
-  function clear(){q=[];clearTimeout(timer);timer=0}
+  function clear(){q=[];clearT(timer);timer=0}
   return {push,clear,busy:()=>!!speaking||q.length>0,log};
 }
