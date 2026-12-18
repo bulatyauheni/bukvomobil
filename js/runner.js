@@ -10,10 +10,10 @@
 // It is a station mode: {start(opts, done), stop(), update(dt), render()} — see js/stations.js.
 // While it runs, the island is paused and this module draws its own scene with the shared renderer.
 //
-// ctx: THREE, renderer, say(text), voice(parts, {replace}) (F2b: the voice queue, js/voice-queue.js; optional), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
+// ctx: THREE, renderer, say(id, params, opts) (js/phrases.js), hush() (drop what waits to be said), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
 // theme ('sky'|'skyTale', V1).
-// opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_say(letters), run_next, run_left, run_right,
-// run_ask, newL; F2b: run_l(d), run_like(d), run_oops, run_goL, run_goR (see lines() in js/runner-letters.js).
+// opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_next, run_left, run_right,
+// run_ask. What the voice says is in the catalogue (js/phrases.js), not in T.
 // F2: ctx.lesson (optional) turns the flight into letter tasks — see js/runner-letters.js. Without it rows hold stars only.
 
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
@@ -380,7 +380,7 @@ export function createRunner(ctx){
     tasks=null;
     if(lesson){
       const before=lesson.begin();      // F2b: flights before this one (0: the child's first flight)
-      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,voice,lane:()=>lane,moves:()=>moves,T:()=>T,t:()=>t,onRight,onWrong},lesson));
+      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson));
       tasks.reset({first:before===0});
       try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
     }
@@ -397,8 +397,6 @@ export function createRunner(ctx){
   }
   const rndIn=r=>r?r[0]+rnd()*(r[1]-r[0]):1e9;
   let tasksFor=null,moves=0;
-  /* F2b: the flight speaks through the queue (no phrase is cut off); without one, through say() */
-  const voice=(parts,o)=>ctx.voice?ctx.voice.push(parts,o):ctx.say(parts.map(p=>p.text).join(' '));
   function end(){
     phase='end';endT=0;
     face.setBase('proud');
@@ -409,7 +407,7 @@ export function createRunner(ctx){
     else{endTxt.textContent=T.run_stars(stars);endStars.hidden=true}
     endEl.hidden=false;
     try{nextBtn.focus({preventScroll:true})}catch(_){}
-    voice([{text:T.run_say(caught)}],{replace:true});   // F2b: letters only; stars are on screen
+    ctx.say('end',{n:caught},{replace:true});   // F2b: letters only; stars are on screen
   }
   function finish(){
     if(!done)return;
@@ -417,7 +415,7 @@ export function createRunner(ctx){
   }
   function stop(){
     if(lesson&&phase!=='off')lesson.end();
-    if(ctx.voice&&phase!=='off')ctx.voice.clear();      // what still waits is stale; the phrase being said ends by itself
+    if(phase!=='off')ctx.hush();      // what still waits is stale; the phrase being said ends by itself
     phase='off';done=null;coachUI(0);
     el.hidden=true;endEl.hidden=true;document.body.classList.remove('flying');
   }

@@ -1,7 +1,7 @@
 // S0.1 smoke test: the game loads, starts from the menu, a hit scores and the letter is spoken.
 // Run: npm test  (needs: npm install && npx playwright install chromium)
 import http from 'node:http';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, readdir, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -117,7 +117,7 @@ try {
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   page.on('pageerror', e => errors.push('pageerror: ' + (e.stack || e.message)));
   await page.addInitScript(() => {
-    window.__spoken = []; window.__spokenAt = []; window.__cancels = 0;
+    window.__spoken = []; window.__all = []; window.__spokenAt = []; window.__cancels = 0;   // __all: never cleared
     const ss = window.speechSynthesis;
     if (!ss) return;
     // T1: on the virtual clock nothing is said aloud and times are game seconds.
@@ -125,7 +125,7 @@ try {
     const orig = ss.speak.bind(ss), cancel = ss.cancel.bind(ss);
     const now = () => window.__g && window.__g.clock ? window.__g.clock.now() : performance.now() / 1000;
     // the fake voice: every utterance lasts 0.3 s of game time (like the queue's own test below)
-    ss.speak = u => { window.__spoken.push(String(u && u.text)); window.__spokenAt.push(now());
+    ss.speak = u => { window.__spoken.push(String(u && u.text)); window.__all.push(String(u && u.text)); window.__spokenAt.push(now());
       if (!fake) { try { orig(u); } catch {} return; }
       const c = window.__g && window.__g.clock; if (c) c.setTimeout(() => { if (u.onend) u.onend(); }, 300); };
     ss.cancel = () => { window.__cancels++; cancel(); };
@@ -133,9 +133,75 @@ try {
 
   await page.goto(url);
 
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS),
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS),
     'игра загрузилась: __g.letters не пуст');
   must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
+
+  // S2.0: the voice. The letter alone first ("Эм!"), then its anchor word ("Как в слове мяч!")
+  const entryOf = k => page.evaluate(k => window.__g.letters.find(L => L.d[0] === k).d, k);
+  const capW = w => w.charAt(0).toUpperCase() + w.slice(1);
+  const sayL = d => `${capW(d[1])}!`, sayLike = d => `Как в слове ${d[2]}!`;
+  // waits until the spoken list, from index `from`, holds the phrases `seq` in this order (others may sit between)
+  const heard = async (seq, from, sec = 3) => ok(await until(page, ([seq, from]) => {
+    let i = from; for (const w of seq) { i = window.__spoken.indexOf(w, i); if (i < 0) return false; i++; } return true;
+  }, [seq, from], sec));
+  const spokenFrom = from => page.evaluate(f => window.__spoken.slice(f), from);
+  // S2.0: everything this page load really said (the browser's own calls) was built from catalogue chunks
+  const audit = async (pg, label) => {
+    const a = await pg.evaluate(() => {
+      const P = window.__g.phrases, all = window.__all, bad = [];
+      if (all.length !== P.log.length) bad.push(`сказано ${all.length}, через каталог ${P.log.length}`);
+      P.log.forEach((e, i) => {
+        const C = P.catalog[e.lg] || {};
+        if (!e.ids.length || e.ids.some(id => !(id in C)) || e.ids.map(id => C[id]).join(' ') !== all[i]) bad.push(`«${all[i]}» ← ${e.ids.join('+')}`);
+        if (e.ids.length > 1 && e.ids.some(id => id.startsWith('letter.'))) bad.push(`буква не отдельной фразой: «${all[i]}»`);
+      });
+      return { n: all.length, kinds: new Set(P.log.flatMap(e => e.ids)).size, bad };
+    });
+    check(a.bad.length === 0, `S2.0: ${label} — у каждой сказанной фразы есть id в каталоге`, a.bad.slice(0, 5).join('; ') || `фраз ${a.n}, разных кусков ${a.kinds}`);
+  };
+  // S2.0: the catalogue itself: the same ids in both languages (letters and words follow each alphabet), no line puts
+  // a letter after a word, every chunk is used by some line and every line has all its chunks
+  const cat = await page.evaluate(() => {
+    const P = window.__g.phrases, out = {};
+    for (const lg of ['ru', 'en']) out[lg] = { C: P.catalog[lg], all: P.all(lg).map(l => ({ id: l.id, params: l.params, parts: l.parts.map(p => ({ ids: p.ids, text: p.text })) })) };
+    return out;
+  });
+  const src = await readFile(path.join(ROOT, 'index.html'), 'utf8');
+  const alphaOf = n => (0, eval)(src.match(new RegExp(`const ${n}=(\\[\\[.*?\\]\\]);`))[1]);
+  const own = id => /^(letter|word)\./.test(id), ids = lg => Object.keys(cat[lg].C);
+  const rest = lg => ids(lg).filter(id => !own(id)).sort().join(' ');
+  check(rest('ru') === rest('en'), 'S2.0: ru и en — одинаковый набор id (кроме букв и слов-якорей)', `общих id: ${rest('ru').split(' ').length}`);
+  for (const [lg, name] of [['ru', 'RU'], ['en', 'EN']]) {
+    const A = alphaOf(name), C = cat[lg].C, all = cat[lg].all;
+    const want = A.flatMap(d => [['letter.' + d[0], capW(d[1]) + '!'], ['word.' + d[0], d[2] + '!']]);
+    const off = want.filter(([id, t]) => C[id] !== t).map(([id]) => id);
+    check(off.length === 0 && ids(lg).filter(own).length === want.length, `S2.0 [${lg}]: letter.* и word.* — ровно алфавит (${A.length} букв)`, off.join(' '));
+    const bad = [];
+    for (const l of all) {
+      if (!l.parts.length) bad.push(`${l.id}: пусто`);
+      let word = false;
+      for (const p of l.parts) {
+        const L = p.ids.some(id => id.startsWith('letter.'));
+        if (L && (p.ids.length > 1 || word)) bad.push(`${l.id}: «${l.parts.map(p => p.text).join(' … ')}»`);
+        if (p.ids.some(id => id.startsWith('word.') || id === 'anchor.prefix')) word = true;
+      }
+    }
+    check(all.length > 300 && bad.length === 0, `S2.0 [${lg}]: ни в одной из ${all.length} реплик буква не идёт после слова`, bad.slice(0, 5).join('; '));
+    const used = new Set(all.flatMap(l => l.parts.flatMap(p => p.ids))), idle = ids(lg).filter(id => !used.has(id));
+    check(idle.length === 0 && Object.values(C).every(t => typeof t === 'string' && t.trim() === t && t), `S2.0 [${lg}]: лишних и пустых фраз в каталоге нет`, idle.join(' '));
+    console.log(`  · каталог ${lg}: кусков ${ids(lg).length}, разных текстов ${new Set(Object.values(C)).size}`);
+  }
+  // the flight's result by number; more than 20 letters have no number to say
+  const ends = await page.evaluate(() => [0, 1, 2, 5, 20, 21, 35].map(n => ['ru', 'en'].map(lg => window.__g.phrases.build('end', { n }, lg).map(p => p.text).join(' … '))));
+  const endsWant = [['Ничего! В следующий раз получится!', "That's okay! You'll get it next time!"], ['Молодец! одна буква!', 'Well done! one letter!'], ['Молодец! две буквы!', 'Well done! two letters!'],
+    ['Молодец! пять букв!', 'Well done! five letters!'], ['Молодец! двадцать букв!', 'Well done! twenty letters!'], ['Молодец! Много букв!', 'Well done! Lots of letters!'], ['Молодец! Много букв!', 'Well done! Lots of letters!']];
+  check(JSON.stringify(ends) === JSON.stringify(endsWant), 'S2.0: итог 0, 1, 2, 5, 20 букв — числом, 21 и 35 — «Молодец! Много букв!»', JSON.stringify(ends.map(e => e[0])));
+  const direct = [];
+  for (const f of ['index.html', ...(await readdir(path.join(ROOT, 'js'))).map(f => 'js/' + f)])
+    if (f !== 'js/speech.js' && /speechSynthesis|SpeechSynthesisUtterance/.test(await readFile(path.join(ROOT, f), 'utf8'))) direct.push(f);
+  check(direct.length === 0, 'S2.0: speechSynthesis — только в js/speech.js', direct.join(' '));
+
   check(await page.evaluate(() => document.querySelector('#viewBox').hidden), 'без ?dev переключателя ракурса и темы полёта в меню нет');
 
   // No bots: they move and shoot at random, which makes the run non-deterministic.
@@ -162,7 +228,7 @@ try {
   }, i);
   must(after === before + 1, 'попадание засчитано: score +1', `${before} → ${after}`);
 
-  const said = ok(await until(page, n => window.__spoken.some(t => t.includes(n)), name, 3));
+  const said = ok(await until(page, n => window.__spoken.some(t => t.toLowerCase() === n + '!'), name, 3));
   const spoken = await page.evaluate(() => window.__spoken);
   must(said, `произнесено название буквы «${name}»`, said ? '' : 'сказано: ' + JSON.stringify(spoken));
 
@@ -184,8 +250,16 @@ try {
   // «Найди букву»: the compass shows after the hint button is pressed.
   await page.click('#menuBtn');
   await page.click('[data-mode="find"]');
+  const atF = await page.evaluate(() => window.__spoken.length);
   await page.click('#go');
   must(ok(await until(page, () => !!window.__g.target, null, 15)), 'в «Найди букву» загадана буква');
+  // S2.0: the island asks in the flight's format: the letter alone, a pause, then its word; «Повторить» says it again
+  const tE = await entryOf(await page.evaluate(() => window.__g.target[0]));
+  check(await heard([sayL(tE), sayLike(tE)], atF), `S2.0: остров, задание — «${sayL(tE)}» … «${sayLike(tE)}»`, JSON.stringify(await spokenFrom(atF)));
+  await adv(page, 1);
+  const atR = await page.evaluate(() => window.__spoken.length);
+  await page.click('#repeat');
+  check(await heard([sayL(tE), sayLike(tE)], atR) && (await spokenFrom(atR)).length === 2, 'S2.0: остров, кнопка «Повторить» — тот же формат', JSON.stringify(await spokenFrom(atR)));
   // S3.2: a new profile starts with the first letters of the order; only they stand on the island.
   const isl = await page.evaluate(() => {
     const g = window.__g, open = g.learn.open;
@@ -223,6 +297,7 @@ try {
   // The asked letter drops from the sky (2.5 s of game time); finish the fall without waiting.
   const ts = await page.evaluate(() => { const g = window.__g, L = g.letters.find(l => l.d === g.target); g.ltick(3); return L && L.state; });
   must(ts === 'idle' || ts === 'wob', 'загаданная буква стоит на острове', 'состояние ' + ts);
+  const atW = await page.evaluate(() => window.__spoken.length);
   const wrong = await page.evaluate(() => {
     const g = window.__g, i = g.letters.findIndex(L => L.state === 'idle' && L.d !== g.target && !(L.cool > 0));
     if (i < 0) return null;
@@ -230,7 +305,14 @@ try {
     return g.letters[i].d[0];
   });
   must(!!wrong, 'есть неверная буква для тарана');
+  const tW = await entryOf(tk), wE = await entryOf(wrong);
+  check(await heard(['Ой!', sayL(tW), sayLike(tW)], atW, 4), `S2.0: остров, ошибка — «Ой!» … «${sayL(tW)}» … «${sayLike(tW)}»`, JSON.stringify(await spokenFrom(atW)));
+  check(!(await spokenFrom(atW)).includes(sayL(wE)), `S2.0: остров — ошибочную букву «${wrong}» голос не называет`);
+  const atG = await page.evaluate(() => window.__spoken.length);
   await page.evaluate(() => { const g = window.__g; g.hit(g.letters.findIndex(l => l.d === g.target), 0, 1); });
+  await adv(page, 3);
+  const gs = await spokenFrom(atG), good = [0, 1, 2, 3, 4].map(i => cat.ru.C['praise.' + i]);
+  check(gs[0] === sayL(tW) && gs[1] === (tW[4] ? sayLike(tW) : tW[2] + '!') && good.includes(gs[2]), 'S2.0: остров, верно — буква … слово … похвала', JSON.stringify(gs));
   let pr = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
   must(pr && pr.n >= 1, `у буквы «${tk}» записан показ`, JSON.stringify(pr));
   must(pr.l >= 1 && pr.t.length >= 1, `у буквы «${tk}» записан успех после ошибки и время`, JSON.stringify(pr));
@@ -285,7 +367,8 @@ try {
   must(unl.after.length === 7 && unl.after[6] === 'С', 'четыре буквы «знает» → открылась седьмая «С»', unl.after.join(' '));
   must(unl.t === 'С', 'новая буква загадана первой', unl.t);
   must(/Новая буква/.test(unl.card), 'показана карточка «Новая буква!»', unl.card);
-  check(await page.evaluate(() => window.__spoken.some(t => t.includes('Новая буква'))), 'голос сказал «Новая буква!»',
+  const nE = await entryOf(unl.t);
+  check(await heard(['Новая буква!', sayL(nE), sayLike(nE)], 0, 5), `S2.0: остров, новая буква — «Новая буква!» … «${sayL(nE)}» … «${sayLike(nE)}»`,
     JSON.stringify(await page.evaluate(() => window.__spoken)));
   await page.waitForTimeout(300);
   await elShot(page, '#card', 'card-new-letter.png', 'карточка новой буквы');
@@ -312,8 +395,9 @@ try {
   await page.click('#go');
   await adv(page, .5);
   must(!(await page.evaluate(() => window.__g.trail.visible)), 'выключенный след не виден');
+  await audit(page, '«Катаемся» и «Найди букву»');
   await page.reload();
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'игра перезагрузилась');
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра перезагрузилась');
   must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'после перезагрузки след всё ещё выключен');
   const pr2 = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
   must(pr2 && pr2.n === pr.n && pr2.l === pr.l && pr2.c[wrong] === pr.c[wrong] && pr2.b === pr.b, 'статистика букв и коробки пережили перезагрузку', JSON.stringify(pr2));
@@ -359,30 +443,6 @@ try {
   check(f0.view === 'flee' && f0.theme === 'skyTale', 'F2: по умолчанию ракурс «Удираем» и тема «Сказка»', `${f0.view} ${f0.theme}`);
   // F2b: the voice in flight. The letter alone first ("Эм!"), then its anchor word ("Как мяч!"); never a letter after a word
   await page.evaluate(() => { window.__cancels = 0; window.__flightFrom = window.__spoken.length; });
-  const entryOf = k => page.evaluate(k => window.__g.letters.find(L => L.d[0] === k).d, k);
-  const capW = w => w.charAt(0).toUpperCase() + w.slice(1);
-  const sayL = d => `${capW(d[1])}!`, sayLike = d => `Как в слове ${d[2]}!`;
-  // waits until the spoken list, from index `from`, holds the phrases `seq` in this order (others may sit between)
-  const heard = async (seq, from, sec = 3) => ok(await until(page, ([seq, from]) => {
-    let i = from; for (const w of seq) { i = window.__spoken.indexOf(w, i); if (i < 0) return false; i++; } return true;
-  }, [seq, from], sec));
-  const spokenFrom = from => page.evaluate(f => window.__spoken.slice(f), from);
-  // F2b: every phrase the flight can say, for every letter that opens (both languages): the letter is said only
-  // alone ("Эм!"), never inside a phrase and never after a word
-  for (const lg of ['ru', 'en']) {
-    const all = await page.evaluate(lg => window.__g.flightLines(lg), lg), bad = [];
-    const words = t => t.toLowerCase().split(/[^a-zа-яё]+/).filter(Boolean);
-    for (const L of all) {
-      const name = words(L.name), alone = capW(L.name) + '!';
-      for (const [kind, texts] of Object.entries(L.kinds)) texts.forEach(t => {
-        if (t === alone) return;
-        const w = words(t);
-        if (w.some((_, i) => name.every((n, j) => w[i + j] === n))) bad.push(`${L.k} ${kind}: «${t}»`);
-      });
-      if (!['task', 'new', 'wrong', 'again'].every(k => L.kinds[k].includes(alone))) bad.push(`${L.k}: нет «${alone}» отдельной фразой`);
-    }
-    check(all.length >= 26 && bad.length === 0, `F2b [${lg}]: по всем ${all.length} открываемым буквам буква звучит только отдельной фразой, не после слова`, bad.slice(0, 6).join('; '));
-  }
   const tEntry = await entryOf(f0.task.target);
   check(f0.open.includes(f0.task.target) && await heard([sayL(tEntry), sayLike(tEntry)], 0), `F2b: задание голосом: «${sayL(tEntry)}» … «${sayLike(tEntry)}»`, JSON.stringify(await spokenFrom(0)));
   check(await page.evaluate(() => !!document.querySelector('#runAskP') && document.querySelector('#runAskP').textContent.length > 0), 'F2b: на плашке задания — картинка слова-якоря',
@@ -538,7 +598,7 @@ try {
   check(fr.task.first && head.filter(e => e.task <= 5).every(e => e.near && Math.abs(e.lane - e.rider) === 1) && head.some(e => e.task === 5),
     'F2b: первый полёт — первые 5 заданий только в соседней полосе', JSON.stringify(head.map(e => `${e.task}:${e.rider}→${e.lane}`)));
   check(new Set(fr.task.hintTasks).size === fr.task.hintTasks.length, 'F2b: голосовая подсказка — не больше одной на задание', JSON.stringify(fr.task.hintTasks));
-  const sayEnd = n => n ? `Молодец! ${n} ${n % 10 === 1 && n % 100 !== 11 ? 'буква' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'буквы' : 'букв'}!` : 'Ничего! В следующий раз получится!';
+  const sayEnd = n => n ? `Молодец! ${n > 20 ? 'Много букв!' : cat.ru.C['num.' + n] + ' ' + (n % 10 === 1 && n !== 11 ? 'буква' : n % 10 >= 2 && n % 10 <= 4 && (n < 12 || n > 14) ? 'буквы' : 'букв') + '!'}` : 'Ничего! В следующий раз получится!';
   check(ok(await until(page, t => window.__spoken.includes(t), sayEnd(fr.letters), 3)), `F2b: итог голосом коротко «${sayEnd(fr.letters)}», звёзды только на экране`,
     JSON.stringify(await page.evaluate(() => window.__spoken.slice(-2))));
   // F2b: nothing was cut off in the flight, and phrases came at least the pause apart
@@ -559,14 +619,46 @@ try {
   check(await page.evaluate(() => { const t = document.querySelector('#progressDbg').textContent; return t.includes('остров: пок/усп/ош') && t.includes('полёт: пок/усп/ош'); }), 'F2: в таблице по P счётчики острова и полёта');
   await elShot(page, '#progressDbg', 'progress-table.png', 'таблица по P с источниками');
   await page.evaluate(() => window.__g.progress.toggle());
+  // S2.0: the race, without a network: other players and robots. A typed name is on the screen, big, and never said
+  await page.click('#menuBtn');
+  await page.click('[data-bots="3"]');
+  await page.click('[data-mode="race"]');
+  await page.click('#go');
+  await adv(page, 1);
+  const raceSay = async (what, by) => {
+    const at = await page.evaluate(([what, by]) => {
+      const g = window.__g, at = window.__spoken.length, human = by === 'p9';
+      if (human) g.remotes.set('p9', { nm: 'Вася', num: 3 });
+      if (what === 'win') g.raceWin(by);
+      else g.hitFx({ li: g.letters.findIndex(l => l.d[0] === 'М'), ok: true, by, nx: 0, nz: 1, sp: 0, hx: 0, hz: 0, g: 0, score: 0 });
+      if (human) g.remotes.delete('p9');   // it has no car to draw
+      return at;
+    }, [what, by]);
+    const seen = await page.evaluate(w => document.querySelector(w === 'win' ? '#win' : '#card .who').textContent, what);
+    if (by === 'p9') {   // the name on the screen, while it is there (real time: its CSS transition)
+      await page.waitForTimeout(400);
+      await shot(page, `race-name-${what}.png`, what === 'win' ? 'гонка: имя победителя' : 'гонка: имя нашедшего букву');
+    }
+    await adv(page, 3);
+    return { said: await spokenFrom(at), seen };
+  };
+  const gotP = await raceSay('got', 'p9'), gotB = await raceSay('got', 'bot1'), winP = await raceSay('win', 'p9'), winB = await raceSay('win', 'bot2');
+  check(gotP.said.includes('Букву нашли!') && gotP.seen.includes('Вася') && winP.said.includes('Есть победитель!') && winP.seen.includes('Вася'),
+    'S2.0: гонка, другой игрок — «Букву нашли!», «Есть победитель!», имя на экране', JSON.stringify({ gotP, winP }));
+  check(gotB.said.includes('Бип нашёл!') && winB.said.includes('Победил Жужа'), 'S2.0: гонка, бот — голосом по имени', JSON.stringify({ gotB, winB }));
+  check(!(await page.evaluate(() => window.__all.some(t => t.includes('Вася')))), 'S2.0: имя игрока голосом не звучит');
+  await page.click('#menuBtn');
+  await page.click('[data-bots="0"]');
+  await page.click('[data-mode="free"]');
+  await audit(page, 'полёт и гонка');
   // without ?dev the view and look stay fixed whatever the URL says
   await page.goto(url + '&view=charge&theme=sky');
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge без ?dev');
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge без ?dev');
   check(await page.evaluate(() => window.__g.runView === 'flee' && window.__g.runTheme === 'skyTale'), 'F2: без ?dev ?view= и ?theme= не действуют: «Удираем», «Сказка»');
 
   // H1: stations, with ?dev. The circle by the hut on chicken legs opens the broom flight (F1; a placeholder without ?dev).
   await page.goto(url + '&dev');
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?dev');
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?dev');
   await page.click('[data-mode="free"]');
   await page.click('#go');
   must(ok(await until(page, () => window.__g.stations.list[0].visible, null, 3)), 'с ?dev в «Катаемся» виден круг у избушки',
@@ -690,7 +782,7 @@ try {
   must(fin.phase === 'end' && fin.t === 60, 'раунд кончился через 60 с', JSON.stringify(fin));
   const endTxt = await page.textContent('#runEndTxt');
   check(endTxt === `Поймано букв: ${fin.letters}` && await page.textContent('#runEndStars') === `⭐ Звёзд: ${fin.stars}`, 'итог «Поймано букв: N» и звёзды', endTxt);
-  check(ok(await until(page, () => window.__spoken.some(t => /^(Молодец! \d+ (буква|буквы|букв)!|Ничего! В следующий раз получится!)$/.test(t)), null, 3)), 'голос итога: «Молодец! N букв!» (или «Ничего! В следующий раз получится!»)',
+  check(ok(await until(page, () => window.__spoken.some(t => /^(Молодец! [а-я]+ (буква|буквы|букв)!|Молодец! Много букв!|Ничего! В следующий раз получится!)$/.test(t)), null, 3)), 'голос итога: «Молодец! N букв!» (или «Ничего! В следующий раз получится!»)',
     JSON.stringify(await page.evaluate(() => window.__spoken.slice(-3))));
   await page.waitForTimeout(600);   // the result panel's CSS, for the shot
   await shot(page, 'runner-end.png', 'итог раунда');
@@ -857,8 +949,9 @@ try {
   await page.click('[data-mode="free"]');
 
   // ?view= picks the flight view over the saved one
+  await audit(page, 'станции и ракурсы (?dev)');
   await page.goto(url + '&dev&view=charge');
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge');
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge');
   check(await page.evaluate(() => window.__g.runView) === 'charge' && await page.getAttribute('[data-view="charge"]', 'aria-pressed') === 'true',
     '?view=charge выбрал ракурс «Атакуем»');
 
@@ -866,8 +959,9 @@ try {
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } });
   await page.route('**/assets/runner/skyTale/layers.json*', r => r.fulfill({ contentType: 'application/json', body: '{"layers":["sky"]}' }));
   await page.route('**/assets/runner/skyTale/sky.png*', r => r.fulfill({ contentType: 'image/png', body: png }));
+  await audit(page, 'ракурс charge (?dev)');
   await page.goto(url + '&dev&theme=skyTale');
-  must(await waitFor(page, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?theme=skyTale');
+  must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?theme=skyTale');
   check(await page.evaluate(() => window.__g.runTheme) === 'skyTale', '?theme=skyTale выбрал тему «Сказка»');
   await page.click('#go');
   await page.evaluate(() => window.__g.stations.enter('yaga'));
@@ -876,6 +970,7 @@ try {
     'картинка из layers.json заменила слой sky, остальные нарисованы кодом', JSON.stringify(await page.evaluate(() => window.__g.runner.layers())));
   await page.unroute('**/assets/runner/skyTale/layers.json*'); await page.unroute('**/assets/runner/skyTale/sky.png*');
   await page.waitForTimeout(1400);
+  await audit(page, 'тема skyTale (?dev)');
   await page.close();
 
   // T1: the game as a child plays it: no seed, real time, the page's own frames, the real voice. Everything above
@@ -886,7 +981,7 @@ try {
   live.on('console', m => { if (m.type() === 'error') errors.push('console (обычный режим): ' + m.text()); });
   live.on('pageerror', e => errors.push('pageerror (обычный режим): ' + (e.stack || e.message)));
   await live.addInitScript(() => {
-    window.__spoken = [];
+    window.__spoken = window.__all = [];
     // frames the page actually drew; while the test waits at the circle, the car's top speed and farthest distance
     window.__frames = 0; window.__w = null;
     const tick = () => {
@@ -906,7 +1001,7 @@ try {
     ss.speak = u => { window.__spoken.push(String(u && u.text)); try { orig(u); } catch {} };
   });
   await live.goto(base);
-  must(await waitFor(live, () => window.__g && window.__g.letters.length > 0, null, LOAD_MS), 'обычный режим (без seed и clock): игра загрузилась');
+  must(await waitFor(live, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'обычный режим (без seed и clock): игра загрузилась');
   check(await live.evaluate(() => !window.__g.clock.manual && window.__g.seed === null), 'обычный режим: реальные часы и Math.random');
   // DOM clicks: Playwright's click waits for the page's frames to show a still element, and on a loaded machine a
   // software-drawn frame takes very long. «Быстро» graphics for the same reason; no bots, so nobody pushes the car.
@@ -948,6 +1043,7 @@ try {
   check(vo.heard, 'обычный режим: задание полёта прозвучало',
     JSON.stringify({ ...vo, spoken: await live.evaluate(() => window.__spoken) }));
   await live.keyboard.press('Escape');
+  await audit(live, 'обычный режим');
   await live.close();
 } catch (e) {
   if (!(e instanceof Stop)) check(false, 'тест упал с исключением', e.message.split('\n')[0]);

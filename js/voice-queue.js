@@ -1,12 +1,12 @@
-// F2b: the flight's voice queue. A playtest showed that a cut-off phrase and a vowel letter glued to the word
-// before it ("Лови И" → "ловии") make the voice useless, so in the flight:
+// F2b: the voice queue (S2.0: the island speaks through it too). A playtest showed that a cut-off phrase and a vowel letter glued to the word
+// before it ("Лови И" → "ловии") make the voice useless, so:
 //   - a phrase is never cut off by the next one: phrases wait in a queue;
 //   - between phrases there is at least VOICE_CFG.gap seconds of silence; a part may ask for its own pause
 //     before it (the letter and its word: "И!" … "Как индюк!");
 //   - stale phrases are thrown away: push(…, {replace:true}) drops everything still waiting (the part being
 //     spoken finishes), and a part with ok() is skipped if ok() is false when its turn comes.
 //
-// createVoiceQueue(ctx): ctx.speak(text, rate, done) starts one utterance and calls done() once when it ends
+// createVoiceQueue(ctx): ctx.speak(text, rate, done, part) starts one utterance and calls done() once when it ends
 // (or fails); ctx.now() → seconds; ctx.setTimeout / ctx.clearTimeout (optional, T1: the test's virtual clock;
 // window's by default). If done never comes (some browsers drop onend), a timer by the text length
 // moves the queue on.
@@ -18,7 +18,7 @@
 export const VOICE_CFG={
   gap:.6,          // s of silence at least between two phrases
   inPause:.5,      // s between the letter and its word inside one phrase
-  rate:.92,        // speech rate of the words (the island's say() uses the same)
+  rate:.92,        // speech rate of the words
   letterRate:.8,   // the letter alone is said slower
   perChar:.09,     // s per character at rate 1: only for the fallback timer when an utterance never reports its end
   maxWait:6,       // s: the fallback timer never waits longer
@@ -44,7 +44,7 @@ export function createVoiceQueue(ctx){
       over=true;clearT(fallback);speaking=null;lastEnd=ctx.now();pump();
     };
     fallback=setT(done,Math.min(C.maxWait,.6+p.text.length*C.perChar/rate)*1000);
-    try{ctx.speak(p.text,rate,done)}catch(e){done()}
+    try{ctx.speak(p.text,rate,done,p)}catch(e){done()}
   }
   function push(parts,o={}){
     log.push({t:+ctx.now().toFixed(2),texts:parts.map(p=>p.text),replace:!!o.replace});if(log.length>60)log.shift();
