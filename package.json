@@ -3,7 +3,8 @@
   "private": true,
   "description": "Буквомобиль: дымовой тест старта игры",
   "scripts": {
-    "test": "node tests/smoke.mjs"
+    "test": "node tests/smoke.mjs",
+    "test:load": "node tests/load.mjs"
   },
   "devDependencies": {
     "playwright": "1.61.1"

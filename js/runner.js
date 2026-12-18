@@ -82,7 +82,7 @@ function makeKinds(THREE){
 
 export function createRunner(ctx){
   const {THREE,renderer}=ctx,C=RUNNER_CFG;
-  const rnd=Math.random;
+  const rnd=ctx.rnd||Math.random;   // T1: a seeded stream with ?debug&seed
   const $=id=>document.getElementById(id);
   const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
 
@@ -459,7 +459,7 @@ export function createRunner(ctx){
     pose.rotation.set(-f*recoil*.35,(f<0?Math.PI:0)+f*bankY+gl*.15,f*bankZ+recoil*.25*Math.sin(recoilT*30));
     headPivot.rotation.set(V.headTilt||0,gl*.85,0);
     broom.rotation.z=Math.sin(dist*.6)*.03;
-    if(hero.update)hero.update(dt,{dist,vx,speed,flying});
+    if(hero.update)hero.update(dt,{dist,vx,speed,flying,now:ctx.now?ctx.now():performance.now()/1000});
     face.update(dt);
     /* rows */
     const spin=t*KINDS.star.spin;
