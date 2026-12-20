@@ -14,7 +14,7 @@
 //   open()           → alphabet entries of the open letters
 //   start(d) / found(d) / miss(d, asked)   PROGRESS.start, LEARN.found(PROGRESS.found), LEARN.miss(PROGRESS.miss)
 //   celebrate(d)     the island's new-letter party: fanfare and the "New letter!" card
-// eng (from runner.js): setSlot(slot, kind, d), lanes, rnd, speed(), say(text), T() (texts), feel(name),
+// eng (from runner.js): setSlot(slot, kind, d), lanes, rnd, speed(), feel(name),
 //   onRight(slot), onWrong(slot), t() (round time).
 //
 // F2b: what the voice says (a playtest: a vowel letter glued to the word before it, "Лови И" → "ловии").
@@ -26,9 +26,9 @@
 //   new letter   "Новая буква!" … "М!" … "Как в слове мяч!"
 //   hint         "Лети вправо!" / "Лети влево!" — once a task, only if TASK_CFG.hintAfter s went by since the
 //                letters showed and the rider has not moved; dropped if the rider moves before it is said
-// A right letter and stars get no words (sound and the rider's face only). The phrases go through eng.voice
-// (js/voice-queue.js): nothing is cut off, a new task drops what still waits from the old one.
-// eng.voice(parts, {replace}), eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
+// A right letter and stars get no words (sound and the rider's face only). The lines are eng.say(id, params, opts)
+// (js/phrases.js, over js/voice-queue.js): nothing is cut off, a new task drops what still waits from the old one.
+// eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
 // changes so far).
 //
 // F2b: learning to fly.
@@ -41,8 +41,6 @@
 //   - In the child's very first flight (reset({first:true})) the first TASK_CFG.nearTasks tasks put the right
 //     letter in a lane next to the rider: one press. Later coaching does not bring this back.
 
-import {VOICE_CFG} from './voice-queue.js?v=dev';
-
 export const TASK_CFG={
   decoys:[1,2],      // decoys per task row (one or two, at random)
   minShow:3,         // the letters must show at least this many seconds before the rider (checked, see minShow)
@@ -52,21 +50,6 @@ export const TASK_CFG={
   rightsOut:2,       //   and goes out after this many right letters in a row
   nearTasks:5,       //   in the first flight ever, the first tasks put the right letter one lane from the rider
 };
-
-/* F2b: the phrases of one kind for letter d (alphabet entry [glyph, name, word, picture, inside-the-word]):
-   an array of parts for the voice queue. kind: task | new | wrong | again | hintL | hintR. */
-export function lines(T,d,kind){
-  const V=VOICE_CFG,L={text:T.run_l(d),rate:V.letterRate},first=p=>({...p,pause:V.gap});
-  switch(kind){
-    case 'task':return [L,{text:T.run_like(d)}];
-    case 'new':return [{text:T.newL},first(L),{text:T.run_like(d)}];
-    case 'wrong':return [{text:T.run_oops},first(L),{text:T.run_like(d)}];
-    case 'again':return [L,{text:T.run_like(d)}];
-    case 'hintL':return [{text:T.run_goL}];
-    case 'hintR':return [{text:T.run_goR}];
-  }
-  return [];
-}
 
 export function createLetterTasks(eng,lesson){
   const C=TASK_CFG;
@@ -135,7 +118,7 @@ export function createLetterTasks(eng,lesson){
     // after a wrong letter or a missed row the voice has already asked again (see hit, passed)
   }
   /* a new task's phrases replace whatever still waits in the queue */
-  const say=(kind,d,o={replace:true})=>eng.voice(lines(eng.T(),d,kind),o);
+  const say=(id,d)=>eng.say(id,{d},{replace:true});
 
   /* a row just came to life: a task row is armed now, or waits for the one ahead to pass */
   function row(r){
@@ -175,7 +158,7 @@ export function createLetterTasks(eng,lesson){
     hintSaid=true;st.hints++;st.log.push({t:+eng.t().toFixed(2),k:target[0],why:'hint',dir,task:st.tasks});
     const row=armed,mv=shownMv;
     // stale if the child moves or the row is done before the queue gets to it
-    eng.voice(lines(eng.T(),target,dir<0?'hintL':'hintR').map(p=>({...p,ok:()=>armed===row&&!row.result&&eng.moves()===mv})),{});
+    eng.say(dir<0?'hint.left':'hint.right',{},{ok:()=>armed===row&&!row.result&&eng.moves()===mv});
   }
   /* a task row got recycled before it was armed (round end, view change) */
   function drop(r){if(waiting===r)waiting=null;if(armed===r)armed=null}
