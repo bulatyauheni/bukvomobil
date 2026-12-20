@@ -1,10 +1,13 @@
 // F2: letters in flight — the tasks. The voice says "Catch M!", a row of 2–3 letters comes at the rider,
 // the child moves into the right letter's lane.
 //
-// Every 2nd row is a task row (RUNNER_CFG.rowGapK makes rows twice as far apart, so that is every ~3.2 s).
-// A task row flies in empty (only its lane marks); its letters flash up together with "Catch M!" at the moment
-// the task row before it passes the rider, i.e. ≥ 3 s before it reaches the rider. So a repeat or the next task
-// is always known before the letters show, and letters never change under the child's eyes.
+// S2.3: the voice sets the pace. One task row at a time: once it has passed the rider, the nearest row that is still
+// ≥ TASK_CFG.minShow s away gets its letters (it flew in empty, or with a star that turns into them):
+//   - a new task: when everything said before is over, so the letters flash up together with the letter's sound, and
+//     not sooner than TASK_CFG.minGap s after the last showing;
+//   - the same task again (a wrong letter, a missed row): the voice has already asked; the letters show as soon as
+//     what it is saying will be over by the time they reach the rider.
+// So the anchor word is heard at every showing, and letters never change under the child's eyes.
 //
 // Who is asked and what counts is the learning modules' business (js/learn.js, js/progress.js), reached through
 // ctx.lesson (wired in index.html):
@@ -28,6 +31,7 @@
 //                letters showed and the rider has not moved; dropped if the rider moves before it is said
 // A right letter and stars get no words (sound and the rider's face only). The lines are eng.say(id, params, opts)
 // (js/phrases.js, over js/voice-queue.js): nothing is cut off, a new task drops what still waits from the old one.
+// eng.ahead() → the rows on their way to the rider, the nearest first; eng.voiceLeft() → s until the voice is free.
 // eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
 // changes so far).
 //
@@ -44,6 +48,8 @@
 export const TASK_CFG={
   decoys:[1,2],      // decoys per task row (one or two, at random)
   minShow:3,         // the letters must show at least this many seconds before the rider (checked, see minShow)
+  minGap:3.2,        // S2.3: s at least between two showings, however short the phrases are
+  freshShow:4.5,     // S2.3: a new letter's line is longer ("New letter!" first): its row is this far, if there is one
   hintAfter:1.5,     // s after the letters show with no move: "Fly right/left!"
   coachTasks:3,      // F2b: the first tasks of every flight are coached (arrow + lit button)
   failsBack:2,       //   coaching comes back after this many failures in a row (missed rows or wrong letters)
@@ -55,7 +61,6 @@ export function createLetterTasks(eng,lesson){
   const C=TASK_CFG;
   let target=null,      // alphabet entry being asked
     armed=null,         // the task row whose letters are showing
-    waiting=null,       // the next task row, flying in empty
     reason='first',     // why the next row is armed: first | right | wrong | missed
     fresh=false,        // the target was just opened (the new-letter party is due when it shows)
     since=0,            // round time when the current task first showed (for the progress time)
@@ -65,7 +70,7 @@ export function createLetterTasks(eng,lesson){
     back=false,fails=0,rights=0,   // coaching came back; failures / right letters in a row
     st;                 // counters for the hook
   function reset(o={}){
-    target=null;armed=null;waiting=null;reason='first';fresh=false;since=0;shownT=0;shownMv=0;hinted=false;hintSaid=false;
+    target=null;armed=null;reason='first';fresh=false;since=0;shownT=0;shownMv=0;hinted=false;hintSaid=false;
     first=!!o.first;back=false;fails=0;rights=0;
     st={asked:0,tasks:0,right:0,wrong:0,missed:0,hints:0,coached:0,inLane:0,minShow:Infinity,log:[]};
   }
@@ -100,8 +105,8 @@ export function createLetterTasks(eng,lesson){
   }
   /* show the letters of row r and say the task */
   function arm(r){
-    if(!target&&!choose()){r.task=false;return}
-    armed=r;waiting=null;r.result=null;
+    if(!target&&!choose())return;
+    armed=r;r.task=true;r.result=null;
     const at=dress(r);st.asked++;
     r.coach=st.tasks<=C.coachTasks||back;if(r.coach)st.coached++;
     if(at.lane===at.rider)st.inLane++;
@@ -120,10 +125,16 @@ export function createLetterTasks(eng,lesson){
   /* a new task's phrases replace whatever still waits in the queue */
   const say=(id,d)=>eng.say(id,{d},{replace:true});
 
-  /* a row just came to life: a task row is armed now, or waits for the one ahead to pass */
-  function row(r){
-    r.task=true;r.result=null;r.slots.forEach(s=>eng.setSlot(s,null));
-    if(armed)waiting=r;else arm(r);
+  /* a row kept for a task just came to life: it flies in empty */
+  function row(r){r.task=true;r.result=null;r.slots.forEach(s=>eng.setSlot(s,null))}
+  /* no letters on the way: show them on the nearest row far enough, when the voice allows it (see the top) */
+  function next(){
+    if(armed||(st.asked&&eng.t()-shownT<C.minGap-1e-6))return;
+    const left=eng.voiceLeft(),again=reason==='wrong'||reason==='missed';
+    if(!again&&left>.02)return;
+    const need=again?Math.max(C.minShow,left):C.minShow,far=eng.ahead().filter(r=>-r.s/eng.speed()>=need);
+    const r=(fresh&&far.find(r=>-r.s/eng.speed()>=C.freshShow))||far[0];
+    if(r)arm(r);
   }
   /* the rider flew into a letter of the armed row */
   function hit(s,r){
@@ -146,10 +157,10 @@ export function createLetterTasks(eng,lesson){
     if(r.result==='right'){reason='right';choose()}
     else if(r.result==='wrong')reason='wrong';
     else{reason='missed';st.missed++;fail();say('again',target)}
-    if(waiting)arm(waiting);
   }
   /* every frame while flying: the hint, once a showing, if the child has not moved since the letters showed */
   function tick(){
+    next();
     if(!armed||armed.result||hinted||hintSaid||!target||eng.t()-shownT<C.hintAfter||eng.moves()!==shownMv)return;
     const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
     if(!s)return;
@@ -161,7 +172,7 @@ export function createLetterTasks(eng,lesson){
     eng.say(dir<0?'hint.left':'hint.right',{},{ok:()=>armed===row&&!row.result&&eng.moves()===mv});
   }
   /* a task row got recycled before it was armed (round end, view change) */
-  function drop(r){if(waiting===r)waiting=null;if(armed===r)armed=null}
+  function drop(r){if(armed===r)armed=null}
 
   /* F2b: the coached showing's direction: −1 / 1 towards the right letter, 0 when not coached or already there */
   function coachDir(){
@@ -173,5 +184,5 @@ export function createLetterTasks(eng,lesson){
     get target(){return target},get armed(){return armed},
     taskSec:()=>Math.max(0,eng.t()-since),
     info:()=>({target:target&&target[0],armedLane:armed?(armed.slots.find(s=>s.d&&target&&s.d[0]===target[0])||{}).lane:null,
-      armedS:armed?+armed.s.toFixed(2):null,waiting:!!waiting,first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
+      armedS:armed?+armed.s.toFixed(2):null,first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
 }

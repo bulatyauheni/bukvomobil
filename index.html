@@ -357,13 +357,14 @@ const T={
   good:['Well done!','Great job!','Super!','Awesome!','Yay!']}
 };
 
-let lang='ru',mode='free',running=false,score=0,target=null,lastT=null,hintT=0,hintOn=false,nextT=0,time=0,builtLang=null;
+let lang='ru',mode='free',running=false,score=0,target=null,lastT=null,hintT=0,hintOn=false,nextT=0,voiceT=0,time=0,builtLang=null;
 const Tx=()=>T[lang];
 
 /* ---------- speech & sound ---------- */
 let prefs={};
 try{prefs=JSON.parse(localStorage.getItem('bukvomobil')||'{}')||{}}catch(e){prefs={}}
-if(!prefs.voice||typeof prefs.voice!=='object')prefs.voice={};
+// S2.3: the voice picked in the menu by language, Lumi unless chosen otherwise (prefs.voice, before Lumi, is not read)
+if(!prefs.speaker||typeof prefs.speaker!=='object')prefs.speaker={};
 const CAR_LIST=['gelik','sport','tank','monster','fire','robot','robot2','robot3'];
 let carType=CAR_LIST.includes(prefs.car)?prefs.car:'gelik';
 let trailOn=prefs.trail!==false; // S1.2: trail to the letter, on by default
@@ -378,16 +379,22 @@ let runTheme=DEV?(location.search.match(/[?&]theme=(\w+)/)||[])[1]:'skyTale';
 if(!RUN_THEMES.includes(runTheme))runTheme=DEV&&RUN_THEMES.includes(prefs.runTheme)?prefs.runTheme:'skyTale';
 let botN=[0,1,2,3].includes(prefs.bots)?prefs.bots:2,botLvl=[0,1,2].includes(prefs.botLvl)?prefs.botLvl:1;
 if(prefs.lang==='en')lang='en';if(prefs.mode==='find'||prefs.mode==='race')mode=prefs.mode;
-function savePrefs(){try{localStorage.setItem('bukvomobil',JSON.stringify({lang,mode,car:carType,voice:prefs.voice,name:prefs.name||'',gfx:prefs.gfx??'auto',bots:botN,botLvl,trail:trailOn,runView,runTheme}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('bukvomobil',JSON.stringify({lang,mode,car:carType,speaker:prefs.speaker,name:prefs.name||'',gfx:prefs.gfx??'auto',bots:botN,botLvl,trail:trailOn,runView,runTheme}))}catch(e){}}
 
 /* ---------- speech & sound ---------- */
 /* S2.0: say(id, params, {replace}) says a line of the catalogue (phrases/*.json, js/phrases.js) through the queue;
    the device's voice itself lives in js/speech.js, nothing else talks to it */
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const SPEECH=createSpeech({code:lg=>T[lg].voice,want:lg=>prefs.voice[lg],onVoices:()=>fillVoices()});
-const VOICEQ=createVoiceQueue({speak:(text,rate,done,p)=>{PHRASES.said(p);SPEECH.speak(text,{rate,lg:p.lg},done)},now:CLOCK.now,setTimeout:later,clearTimeout:unlater});
-const PHRASES=createPhrases({queue:VOICEQ,get lang(){return lang},alpha:lg=>lg==='en'?EN:RU});
+const SPEECH=createSpeech({code:lg=>T[lg].voice,want:lg=>prefs.speaker[lg],onVoices:()=>fillVoices(),audio:()=>wakeAudio(),
+  silent:CLOCK.manual,setTimeout:later,onStart:e=>{if(DEBUG)window.dispatchEvent(new CustomEvent('game-voice',{detail:e}))}});
+const VOICEQ=createVoiceQueue({speak:(text,rate,done,p)=>{PHRASES.said(p);SPEECH.speak(p,rate,done)},length:p=>SPEECH.length(p),now:CLOCK.now,setTimeout:later,clearTimeout:unlater});
+const PHRASES=createPhrases({queue:VOICEQ,get lang(){return lang},alpha:lg=>lg==='en'?EN:RU,voice:SPEECH.ready});
 const say=PHRASES.say,saySoon={replace:true};   // saySoon: drop what still waits, this matters more
+/* S2.3: fetch Lumi's recordings of this language ahead: first what is said at the start, then the open letters, then the rest */
+function preloadVoice(){
+  const open=LEARN.open||[];
+  SPEECH.preload(lang,['start','hello',...open.flatMap(k=>['letter.'+k,'like.'+k]),'oops','new.letter','hint.left','hint.right','station.yaga',...open.map(k=>'word.'+k)]);
+}
 /* silence at once: leaving to the menu, trying voices */
 function quiet(){PHRASES.hush();SPEECH.stop()}
 function fillVoices(){
@@ -397,6 +404,8 @@ function fillVoices(){
   sel.disabled=!L.length;
 }
 let ac=null;
+/* the one AudioContext: the sounds and Lumi's recordings; browsers let it sound only after a click or a key */
+function wakeAudio(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}return ac}
 function tone(f,d,type,v,when){
   if(!ac)return;const t=ac.currentTime+(when||0);
   const o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f,t);
@@ -1730,7 +1739,7 @@ function horn(){
   if(!running)return;
   if(carType==='tank'){fire();return}
   if(hornCool>0)return;
-  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  wakeAudio();
   hornCool=.5;hornSnd(carType);netSend({t:'horn',id:myId(),ct:carType});
 }
 function hornSnd(t){
@@ -2275,7 +2284,8 @@ function nextTarget(){
 /* the letter on the island that the player has to find (compass and trail point at it) */
 function targetLetter(){return target?letters.find(l=>l.d===target)||null:null}
 function updFind(dt){
-  if(nextT>0){if(isClient())return;nextT-=dt;if(nextT<=0)nextTarget();return}
+  // S2.3: the next letter waits (at most 3 s more) until the word and the praise for the last one are said
+  if(nextT>0){if(isClient())return;nextT-=dt;if(nextT<=0){if(VOICEQ.busy()&&voiceT<3){voiceT+=dt;nextT=1e-6}else{voiceT=0;nextTarget()}}return}
   if(!target)return;
   hintT+=dt;
   const show=hintOn||hintT>25,cp=$('#compass');cp.classList.toggle('on',show);
@@ -2313,7 +2323,7 @@ const LESSON={
   miss:d=>LEARN.miss(PROGRESS.miss(d)),
   celebrate:d=>{fanfareSnd();showCard(d,'good',Tx().newL)},
 };
-const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say,hush:()=>PHRASES.hush(),tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
+const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say,hush:()=>PHRASES.hush(),voiceLeft:()=>VOICEQ.left(),tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
 STATIONS.register('broom',RUNNER);
 TRAIL.setEnabled(trailOn);
 
@@ -2331,7 +2341,7 @@ function applyTexts(){
   $('#trailBtn').setAttribute('aria-pressed',trailOn);
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===runView));
   document.querySelectorAll('[data-rtheme]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.rtheme===runTheme));
-  fillVoices();
+  fillVoices();SPEECH.ready.then(preloadVoice);
   if(typeof updGfxUI==='function'&&document.getElementById('gAuto'))try{updGfxUI()}catch(e){}
   if(typeof updNetUI==='function'&&document.getElementById('netInfo'))try{updNetUI()}catch(e){}
 }
@@ -2344,7 +2354,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-rtheme]').forEach(b=>b.addEventListener('click',()=>{runTheme=b.dataset.rtheme;applyTexts();savePrefs()}));
 document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>{if(isClient())return;mode=b.dataset.mode;applyTexts();savePrefs();board.clear();if(net&&net.ready){target=null;nextT=mode!=='free'?1:0;hostBroadcast({t:'set',lang,mode})}}));
 function startGame(){
-  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  wakeAudio();
   const shared=!!net&&net.ready;
   if(!isClient()&&builtLang!==lang)buildLetters();
   Object.assign(car,{x:rnd(-4,4),z:0,h:0,v:0,y:gnd(0,0),vy:0,steer:0,lastG:gnd(0,0),pitch:0,roll:0,onRamp:false});
@@ -2361,7 +2371,7 @@ $('#go').addEventListener('click',()=>goClick());
 $('#menuBtn').addEventListener('click',()=>{STATIONS.reset();running=false;document.body.classList.add('menu');quiet();for(const k in inp)inp[k]=0});
 $('#repeat').addEventListener('click',()=>{if(target)say('task',{d:target},saySoon)});
 $('#hintBtn').addEventListener('click',()=>{hintOn=true});
-$('#voiceSel').addEventListener('change',e=>{prefs.voice[lang]=e.target.value;savePrefs();quiet();say('hello')});
+$('#voiceSel').addEventListener('change',e=>{prefs.speaker[lang]=e.target.value;savePrefs();preloadVoice();quiet();say('hello')});
 $('#voiceTest').addEventListener('click',()=>{quiet();say('hello')});
 $('#horn').addEventListener('pointerdown',e=>{e.preventDefault();horn()});
 /* hold the fire button (or F) to keep shooting */
@@ -2753,9 +2763,9 @@ function netTick(dt){
   }
 }
 addEventListener('pagehide',()=>{if(net&&net.ready)pub('c',{t:'bye'})});
-$('#hostBtn').addEventListener('click',()=>{try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}hostGame()});
+$('#hostBtn').addEventListener('click',()=>{wakeAudio();hostGame()});
 $('#joinBtn').addEventListener('click',()=>{joinOpen=!joinOpen;netStatus('');updNetUI();if(joinOpen)$('#codeIn').focus()});
-$('#joinGo').addEventListener('click',()=>{try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}joinGame($('#codeIn').value)});
+$('#joinGo').addEventListener('click',()=>{wakeAudio();joinGame($('#codeIn').value)});
 $('#codeIn').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#joinGo').click()});
 $('#netLeave').addEventListener('click',()=>{leaveNet();netStatus('')});
 /* «Поехали!» with a typed code joins that game; while joining it waits instead of starting alone */
@@ -2763,7 +2773,7 @@ function goClick(){
   autoFull();
   if(net&&net.role==='client'&&!net.ready){netStatus(Tx().connecting);return}
   const code=$('#codeIn').value.replace(/\D/g,'');
-  if(!net&&joinOpen&&code.length){if(code.length!==4){netStatus(Tx().badCode);$('#codeIn').focus();return}try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}joinGame(code);return}
+  if(!net&&joinOpen&&code.length){if(code.length!==4){netStatus(Tx().badCode);$('#codeIn').focus();return}wakeAudio();joinGame(code);return}
   startGame();
 }
 /* the 4th digit starts connecting by itself */
@@ -2853,7 +2863,7 @@ function fire(press){
   /* a fresh press (not holding) switches on a waiting power */
   if(press&&pw.q.length)usePower();
   if(fireCool>0)return;
-  try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  wakeAudio();
   const w=carType,W=WEAP[w];
   /* the robot shoots only standing up; a stopped truck stands up right away */
   if(W.arms&&CAR.morph<.95){if(Math.abs(car.v)<1&&!inp.u&&!inp.d)CAR.idle=1;return}
@@ -3437,7 +3447,7 @@ const fontReady=document.fonts&&document.fonts.load?Promise.race([document.fonts
 fontReady.catch(()=>{}).then(()=>{if(builtLang!==lang)buildLetters()});
 if(/[?&]debug/.test(location.search))window.__g={pw,nextTarget,farSpot,boomFx,get hdB(){return hdB},rustle,car,PADS,BRIDGES,RAMPS,get letters(){return letters},gnd,hgt,snap:()=>{updCar(0);updCam(0,true)},step:dt=>updCar(dt),ltick:dt=>{time+=dt;updLetters(dt)},inp,obst,fx:dt=>{time+=dt;updFalling(dt);updDebris(dt);updParts(dt);updCarDamage(dt);updCam(dt)},horn:()=>{hornCool=0;horn()},get hp(){return car.hp},get dead(){return carDead},get CAR(){return CAR},get net(){return net},remotes,hit:(i,nx,nz)=>hit(letters[i],nx,nz),smash:i=>smash(obst[i],1,0),get mode(){return mode},fire:p=>{fireCool=0;fire(p)},get shots(){return shots},board,takeShot,get spawnT(){return spawnT},get zaps(){return zaps},voice,get myName(){return myName},get gfx(){return {pref:gfxPref,lvl:gfxLvl,pr:renderer.getPixelRatio(),sh:sun.shadow.mapSize.x}},hostDrop:id=>hostDrop(id),mk:makeCar,morph:morphCar,botSim:sec=>{for(let t=0;t<sec;t+=.05){time+=.05;updBots(.05);updRemotes(.05);updLetters(.05);if(mode!=='free')updFind(.05)}},get eng(){return eng},set spawnT(v){spawnT=v},get score(){return score},get target(){return target},genMs:Math.round(performance.now()-T0),get trail(){return TRAIL.info()},TRAIL,get progress(){return PROGRESS},learn:LEARN,stations:{get list(){return STATIONS.list},get current(){return STATIONS.current},enter:id=>STATIONS.enter(id),info:()=>STATIONS.info(),tick:dt=>{time+=dt;STATIONS.update(dt)},STATIONS},runner:RUNNER.hook,RUNNER,voiceQ:VOICEQ,
 // S2.0: the phrase catalogue (all(lg), log, build); hitFx and raceWin, to hear a race without a network
-  phrases:PHRASES,hitFx,raceWin,get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v},
+  phrases:PHRASES,speech:SPEECH,hitFx,raceWin,get runView(){return runView},set runView(v){runView=v},get runTheme(){return runTheme},set runTheme(v){runTheme=v},
   // T1: the virtual clock (?clock=manual) and the seed (?seed=): adv(sec) moves the game, render() draws a frame now
   adv:sec=>advance(sec),render:()=>{draw();dirty=false},clock:CLOCK,seed:SEED,get time(){return time}};
 requestAnimationFrame(frame);

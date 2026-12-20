@@ -1,0 +1,980 @@
+{
+ "letter.А": {
+  "file": "letter.А.mp3",
+  "dur": 1.02,
+  "hash": "3ff8f1204b40",
+  "v": "3faec978"
+ },
+ "letter.Б": {
+  "file": "letter.Б.mp3",
+  "dur": 0.5,
+  "hash": "b1d07c9bbfeb",
+  "v": "f90502b6"
+ },
+ "letter.В": {
+  "file": "letter.В.mp3",
+  "dur": 0.71,
+  "hash": "676ddfa6f3d3",
+  "v": "1df891ac"
+ },
+ "letter.Г": {
+  "file": "letter.Г.mp3",
+  "dur": 0.65,
+  "hash": "903e43bb7eed",
+  "v": "521836f0"
+ },
+ "letter.Д": {
+  "file": "letter.Д.mp3",
+  "dur": 0.46,
+  "hash": "ceeb818f4980",
+  "v": "e6f488dd"
+ },
+ "letter.Е": {
+  "file": "letter.Е.mp3",
+  "dur": 1.43,
+  "hash": "a63bd63122c8",
+  "v": "f9adf3b9"
+ },
+ "letter.Ё": {
+  "file": "letter.Ё.mp3",
+  "dur": 1.03,
+  "hash": "6b2cab4dbd00",
+  "v": "a8d33bdb"
+ },
+ "letter.Ж": {
+  "file": "letter.Ж.mp3",
+  "dur": 1.27,
+  "hash": "b0812dd245e3",
+  "v": "1d66b35c"
+ },
+ "letter.З": {
+  "file": "letter.З.mp3",
+  "dur": 0.53,
+  "hash": "725cbcf5faeb",
+  "v": "2c26e2dd"
+ },
+ "letter.И": {
+  "file": "letter.И.mp3",
+  "dur": 1.04,
+  "hash": "97e41dfc70d6",
+  "v": "9410e7d5"
+ },
+ "letter.Й": {
+  "file": "letter.Й.mp3",
+  "dur": 0.61,
+  "hash": "b2bb67431323",
+  "v": "5e696a5d"
+ },
+ "letter.К": {
+  "file": "letter.К.mp3",
+  "dur": 0.38,
+  "hash": "c7cf964b1a34",
+  "v": "16f30a4b"
+ },
+ "letter.Л": {
+  "file": "letter.Л.mp3",
+  "dur": 0.5,
+  "hash": "140f290fdf93",
+  "v": "742aaff1"
+ },
+ "letter.М": {
+  "file": "letter.М.mp3",
+  "dur": 1.3,
+  "hash": "32bd98df6e24",
+  "v": "c9baf530"
+ },
+ "letter.Н": {
+  "file": "letter.Н.mp3",
+  "dur": 0.81,
+  "hash": "6a21c8446a7f",
+  "v": "ac5ae595"
+ },
+ "letter.О": {
+  "file": "letter.О.mp3",
+  "dur": 1.18,
+  "hash": "8938d563f0fc",
+  "v": "a24bd55c"
+ },
+ "letter.П": {
+  "file": "letter.П.mp3",
+  "dur": 0.32,
+  "hash": "b9ffd967f2d4",
+  "v": "9c3d4c26"
+ },
+ "letter.Р": {
+  "file": "letter.Р.mp3",
+  "dur": 1.29,
+  "hash": "3cef3c76643a",
+  "v": "565393d1"
+ },
+ "letter.С": {
+  "file": "letter.С.mp3",
+  "dur": 0.93,
+  "hash": "14a7c7e7215d",
+  "v": "61804bac"
+ },
+ "letter.Т": {
+  "file": "letter.Т.mp3",
+  "dur": 0.31,
+  "hash": "d2075b06a9a5",
+  "v": "792bd5ba"
+ },
+ "letter.У": {
+  "file": "letter.У.mp3",
+  "dur": 1.19,
+  "hash": "5653b000fb29",
+  "v": "5fa5376c"
+ },
+ "letter.Ф": {
+  "file": "letter.Ф.mp3",
+  "dur": 0.8,
+  "hash": "147ac08e7661",
+  "v": "ab417106"
+ },
+ "letter.Х": {
+  "file": "letter.Х.mp3",
+  "dur": 0.91,
+  "hash": "d08f98d82ffb",
+  "v": "c957d49a"
+ },
+ "letter.Ц": {
+  "file": "letter.Ц.mp3",
+  "dur": 0.92,
+  "hash": "db10cfd517d9",
+  "v": "8fd88288"
+ },
+ "letter.Ч": {
+  "file": "letter.Ч.mp3",
+  "dur": 0.43,
+  "hash": "1dfa21426f76",
+  "v": "4682cab4"
+ },
+ "letter.Ш": {
+  "file": "letter.Ш.mp3",
+  "dur": 0.91,
+  "hash": "fb3e0fa920ee",
+  "v": "82de42e1"
+ },
+ "letter.Щ": {
+  "file": "letter.Щ.mp3",
+  "dur": 1.15,
+  "hash": "5a78071c40b2",
+  "v": "a277a046"
+ },
+ "letter.Ъ": {
+  "file": "letter.Ъ.mp3",
+  "dur": 2.01,
+  "hash": "606a4c8518db",
+  "v": "1f1b02d9"
+ },
+ "letter.Ы": {
+  "file": "letter.Ы.mp3",
+  "dur": 0.92,
+  "hash": "b063ef6a4e0d",
+  "v": "e9f585c1"
+ },
+ "letter.Ь": {
+  "file": "letter.Ь.mp3",
+  "dur": 2.37,
+  "hash": "97ad0c095efd",
+  "v": "1546f805"
+ },
+ "letter.Э": {
+  "file": "letter.Э.mp3",
+  "dur": 0.57,
+  "hash": "a173bd101212",
+  "v": "1988d32f"
+ },
+ "letter.Ю": {
+  "file": "letter.Ю.mp3",
+  "dur": 0.63,
+  "hash": "a115fee74b39",
+  "v": "ff03657f"
+ },
+ "letter.Я": {
+  "file": "letter.Я.mp3",
+  "dur": 0.72,
+  "hash": "cf084798a367",
+  "v": "96f4fde7"
+ },
+ "word.А": {
+  "file": "word.А.mp3",
+  "dur": 1.4,
+  "hash": "b5542510d2a9",
+  "v": "3ab64257"
+ },
+ "word.Б": {
+  "file": "word.Б.mp3",
+  "dur": 1.63,
+  "hash": "234a8a8525c8",
+  "v": "077bbdcb"
+ },
+ "word.В": {
+  "file": "word.В.mp3",
+  "dur": 1.69,
+  "hash": "faf7f85c6971",
+  "v": "1ec5d435"
+ },
+ "word.Г": {
+  "file": "word.Г.mp3",
+  "dur": 0.94,
+  "hash": "2f94a6c12b07",
+  "v": "3ebae130"
+ },
+ "word.Д": {
+  "file": "word.Д.mp3",
+  "dur": 1.15,
+  "hash": "75c5630a43a6",
+  "v": "b8b805fd"
+ },
+ "word.Е": {
+  "file": "word.Е.mp3",
+  "dur": 1.19,
+  "hash": "f0d5b0177ef8",
+  "v": "a6718d83"
+ },
+ "word.Ё": {
+  "file": "word.Ё.mp3",
+  "dur": 1.38,
+  "hash": "f9bab154eab4",
+  "v": "429678df"
+ },
+ "word.Ж": {
+  "file": "word.Ж.mp3",
+  "dur": 1.13,
+  "hash": "bd35e45e7c96",
+  "v": "112b6cac"
+ },
+ "word.З": {
+  "file": "word.З.mp3",
+  "dur": 1.02,
+  "hash": "f376fa1db7a1",
+  "v": "f0d49f04"
+ },
+ "word.И": {
+  "file": "word.И.mp3",
+  "dur": 1.53,
+  "hash": "a63997292ffb",
+  "v": "71b900ef"
+ },
+ "word.Й": {
+  "file": "word.Й.mp3",
+  "dur": 1.09,
+  "hash": "a63aaa2294be",
+  "v": "8d9e6271"
+ },
+ "word.К": {
+  "file": "word.К.mp3",
+  "dur": 0.64,
+  "hash": "a0adbddba135",
+  "v": "54ae53d1"
+ },
+ "word.Л": {
+  "file": "word.Л.mp3",
+  "dur": 0.86,
+  "hash": "4d04ecd5487a",
+  "v": "cf49882a"
+ },
+ "word.М": {
+  "file": "word.М.mp3",
+  "dur": 1.09,
+  "hash": "c5938f959d41",
+  "v": "0d6bb002"
+ },
+ "word.Н": {
+  "file": "word.Н.mp3",
+  "dur": 1.48,
+  "hash": "7fc57c7b61a1",
+  "v": "9ed86d53"
+ },
+ "word.О": {
+  "file": "word.О.mp3",
+  "dur": 1.7,
+  "hash": "06ad1a9f5a98",
+  "v": "f9964236"
+ },
+ "word.П": {
+  "file": "word.П.mp3",
+  "dur": 1.15,
+  "hash": "caeb747ceeac",
+  "v": "8ddeff19"
+ },
+ "word.Р": {
+  "file": "word.Р.mp3",
+  "dur": 1.41,
+  "hash": "007d87b606c3",
+  "v": "94ff011a"
+ },
+ "word.С": {
+  "file": "word.С.mp3",
+  "dur": 1.48,
+  "hash": "0aa33a8c65bb",
+  "v": "34401dce"
+ },
+ "word.Т": {
+  "file": "word.Т.mp3",
+  "dur": 1.13,
+  "hash": "20f2ce750332",
+  "v": "9ff29691"
+ },
+ "word.У": {
+  "file": "word.У.mp3",
+  "dur": 0.9,
+  "hash": "394fd7e6df02",
+  "v": "78b8d32c"
+ },
+ "word.Ф": {
+  "file": "word.Ф.mp3",
+  "dur": 0.82,
+  "hash": "ee3c72ae11ba",
+  "v": "e9876420"
+ },
+ "word.Х": {
+  "file": "word.Х.mp3",
+  "dur": 1.01,
+  "hash": "4472f8d1b6a7",
+  "v": "bd77a93e"
+ },
+ "word.Ц": {
+  "file": "word.Ц.mp3",
+  "dur": 1.61,
+  "hash": "13d07aca0335",
+  "v": "c65e003b"
+ },
+ "word.Ч": {
+  "file": "word.Ч.mp3",
+  "dur": 0.89,
+  "hash": "5178c35cd952",
+  "v": "a1d6697b"
+ },
+ "word.Ш": {
+  "file": "word.Ш.mp3",
+  "dur": 1.09,
+  "hash": "fd56e1dae791",
+  "v": "e0c42760"
+ },
+ "word.Щ": {
+  "file": "word.Щ.mp3",
+  "dur": 1.34,
+  "hash": "af8eadaed939",
+  "v": "bc5a9e01"
+ },
+ "word.Э": {
+  "file": "word.Э.mp3",
+  "dur": 1.48,
+  "hash": "7fe3da79c35f",
+  "v": "b1c082cc"
+ },
+ "word.Ю": {
+  "file": "word.Ю.mp3",
+  "dur": 1.26,
+  "hash": "d1c59b5cc9ee",
+  "v": "57cb0513"
+ },
+ "word.Я": {
+  "file": "word.Я.mp3",
+  "dur": 1.17,
+  "hash": "a17f8c162e39",
+  "v": "d4403140"
+ },
+ "like.А": {
+  "file": "like.А.mp3",
+  "dur": 2.75,
+  "hash": "eadc80815aa9",
+  "v": "82f9057e"
+ },
+ "like.Б": {
+  "file": "like.Б.mp3",
+  "dur": 2.03,
+  "hash": "60aa07ff5fb7",
+  "v": "43de59ac"
+ },
+ "like.В": {
+  "file": "like.В.mp3",
+  "dur": 2.98,
+  "hash": "71d5e8cd3628",
+  "v": "db662874"
+ },
+ "like.Г": {
+  "file": "like.Г.mp3",
+  "dur": 2.28,
+  "hash": "2ba1a888e8af",
+  "v": "f3615bfd"
+ },
+ "like.Д": {
+  "file": "like.Д.mp3",
+  "dur": 2.03,
+  "hash": "e308f5b537e6",
+  "v": "e5d519fa"
+ },
+ "like.Е": {
+  "file": "like.Е.mp3",
+  "dur": 2.11,
+  "hash": "d363e6081237",
+  "v": "e824fbbe"
+ },
+ "like.Ё": {
+  "file": "like.Ё.mp3",
+  "dur": 2.35,
+  "hash": "dd1ee4bb3e2d",
+  "v": "cd048aff"
+ },
+ "like.Ж": {
+  "file": "like.Ж.mp3",
+  "dur": 2.12,
+  "hash": "c612252d2ea0",
+  "v": "d2f6f9b5"
+ },
+ "like.З": {
+  "file": "like.З.mp3",
+  "dur": 2.27,
+  "hash": "7317b0f07857",
+  "v": "23f5c13c"
+ },
+ "like.И": {
+  "file": "like.И.mp3",
+  "dur": 2.52,
+  "hash": "37edfea2f086",
+  "v": "cd89505f"
+ },
+ "like.Й": {
+  "file": "like.Й.mp3",
+  "dur": 2.26,
+  "hash": "2290b7a2c3d5",
+  "v": "3f2f8f71"
+ },
+ "like.К": {
+  "file": "like.К.mp3",
+  "dur": 2.14,
+  "hash": "b54490adf1d2",
+  "v": "d9fa12ad"
+ },
+ "like.Л": {
+  "file": "like.Л.mp3",
+  "dur": 2.47,
+  "hash": "4a5b9c79cecb",
+  "v": "80ff8248"
+ },
+ "like.М": {
+  "file": "like.М.mp3",
+  "dur": 2.24,
+  "hash": "039c8c1b9dbd",
+  "v": "71a67c5b"
+ },
+ "like.Н": {
+  "file": "like.Н.mp3",
+  "dur": 2.8,
+  "hash": "68e04fc091bb",
+  "v": "628557b3"
+ },
+ "like.О": {
+  "file": "like.О.mp3",
+  "dur": 2.34,
+  "hash": "b91170034cec",
+  "v": "568d13d9"
+ },
+ "like.П": {
+  "file": "like.П.mp3",
+  "dur": 2.24,
+  "hash": "8742f3c99c5a",
+  "v": "5f7f0e0d"
+ },
+ "like.Р": {
+  "file": "like.Р.mp3",
+  "dur": 2.41,
+  "hash": "da412ca7f1b7",
+  "v": "f3e16b11"
+ },
+ "like.С": {
+  "file": "like.С.mp3",
+  "dur": 2.11,
+  "hash": "254f37a9f2ac",
+  "v": "c1c3744f"
+ },
+ "like.Т": {
+  "file": "like.Т.mp3",
+  "dur": 1.9,
+  "hash": "ead077753d6b",
+  "v": "a8740926"
+ },
+ "like.У": {
+  "file": "like.У.mp3",
+  "dur": 2.09,
+  "hash": "f474e7346916",
+  "v": "b59b5670"
+ },
+ "like.Ф": {
+  "file": "like.Ф.mp3",
+  "dur": 2.63,
+  "hash": "2bd3e2d26236",
+  "v": "e2d2ad4e"
+ },
+ "like.Х": {
+  "file": "like.Х.mp3",
+  "dur": 2.11,
+  "hash": "cce801f2c9ec",
+  "v": "ea9adee7"
+ },
+ "like.Ц": {
+  "file": "like.Ц.mp3",
+  "dur": 2.21,
+  "hash": "f153d2f0f1b4",
+  "v": "4d59903b"
+ },
+ "like.Ч": {
+  "file": "like.Ч.mp3",
+  "dur": 2.3,
+  "hash": "86ee26684cc8",
+  "v": "c200b079"
+ },
+ "like.Ш": {
+  "file": "like.Ш.mp3",
+  "dur": 2.16,
+  "hash": "0477c13dfffc",
+  "v": "6ca52c62"
+ },
+ "like.Щ": {
+  "file": "like.Щ.mp3",
+  "dur": 2.05,
+  "hash": "c8979ffbc476",
+  "v": "111e4315"
+ },
+ "like.Ъ": {
+  "file": "like.Ъ.mp3",
+  "dur": 2.65,
+  "hash": "812961b8a9a6",
+  "v": "cccd28e0"
+ },
+ "like.Ы": {
+  "file": "like.Ы.mp3",
+  "dur": 2.24,
+  "hash": "083ac1c50706",
+  "v": "247a37c7"
+ },
+ "like.Ь": {
+  "file": "like.Ь.mp3",
+  "dur": 2.17,
+  "hash": "776d8f13e459",
+  "v": "dd2ac34e"
+ },
+ "like.Э": {
+  "file": "like.Э.mp3",
+  "dur": 2.71,
+  "hash": "9128ef1814e3",
+  "v": "d1e21a15"
+ },
+ "like.Ю": {
+  "file": "like.Ю.mp3",
+  "dur": 2.61,
+  "hash": "770bd3bc224f",
+  "v": "f764b8c7"
+ },
+ "like.Я": {
+  "file": "like.Я.mp3",
+  "dur": 2.24,
+  "hash": "2a05e35488b4",
+  "v": "eac53296"
+ },
+ "new.letter": {
+  "file": "new.letter.mp3",
+  "dur": 1.46,
+  "hash": "655b90cc913e",
+  "v": "8b404257"
+ },
+ "oops": {
+  "file": "oops.mp3",
+  "dur": 0.64,
+  "hash": "7b7146f01031",
+  "v": "e62d9443"
+ },
+ "hint.left": {
+  "file": "hint.left.mp3",
+  "dur": 1.99,
+  "hash": "ba6f9d12b856",
+  "v": "6fb72994"
+ },
+ "hint.right": {
+  "file": "hint.right.mp3",
+  "dur": 2.23,
+  "hash": "4826e76de6e8",
+  "v": "9b5e1729"
+ },
+ "praise.0": {
+  "file": "praise.0.mp3",
+  "dur": 1.37,
+  "hash": "ff8ab8cb76bf",
+  "v": "ff424b8f"
+ },
+ "praise.1": {
+  "file": "praise.1.mp3",
+  "dur": 1.13,
+  "hash": "1227306c35e9",
+  "v": "19036171"
+ },
+ "praise.2": {
+  "file": "praise.2.mp3",
+  "dur": 1,
+  "hash": "6a53e3a90626",
+  "v": "c8bd29cc"
+ },
+ "praise.3": {
+  "file": "praise.3.mp3",
+  "dur": 1.17,
+  "hash": "551a787e25cb",
+  "v": "1ff3d863"
+ },
+ "praise.4": {
+  "file": "praise.4.mp3",
+  "dur": 0.93,
+  "hash": "94a55fba9e26",
+  "v": "ea7ce4ba"
+ },
+ "end.none": {
+  "file": "end.none.mp3",
+  "dur": 3.35,
+  "hash": "04c18783e98d",
+  "v": "a8ba46b2"
+ },
+ "end.1": {
+  "file": "end.1.mp3",
+  "dur": 3.31,
+  "hash": "535d8b6f7b88",
+  "v": "2febfd12"
+ },
+ "end.2": {
+  "file": "end.2.mp3",
+  "dur": 2.69,
+  "hash": "d8f68ab23a62",
+  "v": "422f5065"
+ },
+ "end.3": {
+  "file": "end.3.mp3",
+  "dur": 3.22,
+  "hash": "0e577b552845",
+  "v": "ebbd3785"
+ },
+ "end.4": {
+  "file": "end.4.mp3",
+  "dur": 3.65,
+  "hash": "11c07344ddec",
+  "v": "423706df"
+ },
+ "end.5": {
+  "file": "end.5.mp3",
+  "dur": 2.86,
+  "hash": "5b6e5c94cf49",
+  "v": "723326cb"
+ },
+ "end.6": {
+  "file": "end.6.mp3",
+  "dur": 3.66,
+  "hash": "0bedfa048e32",
+  "v": "bcb6b87c"
+ },
+ "end.7": {
+  "file": "end.7.mp3",
+  "dur": 3.33,
+  "hash": "aa98defeeed4",
+  "v": "70727b4a"
+ },
+ "end.8": {
+  "file": "end.8.mp3",
+  "dur": 3.4,
+  "hash": "ab8f2bec494b",
+  "v": "3eb14ff6"
+ },
+ "end.9": {
+  "file": "end.9.mp3",
+  "dur": 2.85,
+  "hash": "2a5b825e4264",
+  "v": "d63f1b19"
+ },
+ "end.10": {
+  "file": "end.10.mp3",
+  "dur": 3.36,
+  "hash": "1f070419feb9",
+  "v": "aedccb15"
+ },
+ "end.11": {
+  "file": "end.11.mp3",
+  "dur": 3.78,
+  "hash": "0a221aca8e5b",
+  "v": "8361e93e"
+ },
+ "end.12": {
+  "file": "end.12.mp3",
+  "dur": 3.77,
+  "hash": "25622e8351bb",
+  "v": "238983c4"
+ },
+ "end.13": {
+  "file": "end.13.mp3",
+  "dur": 4.65,
+  "hash": "b4a0d565f63c",
+  "v": "e26265a1"
+ },
+ "end.14": {
+  "file": "end.14.mp3",
+  "dur": 4.04,
+  "hash": "ee31b4ecbecc",
+  "v": "864536be"
+ },
+ "end.15": {
+  "file": "end.15.mp3",
+  "dur": 3.55,
+  "hash": "880f63ed5bf4",
+  "v": "5f26d276"
+ },
+ "end.16": {
+  "file": "end.16.mp3",
+  "dur": 4.02,
+  "hash": "1cd6f34220f1",
+  "v": "64a16593"
+ },
+ "end.17": {
+  "file": "end.17.mp3",
+  "dur": 3.9,
+  "hash": "c0ec8689b339",
+  "v": "401016e2"
+ },
+ "end.18": {
+  "file": "end.18.mp3",
+  "dur": 4.16,
+  "hash": "60424217339b",
+  "v": "3f4c0d3e"
+ },
+ "end.19": {
+  "file": "end.19.mp3",
+  "dur": 4.11,
+  "hash": "814e91d212fd",
+  "v": "19589730"
+ },
+ "end.20": {
+  "file": "end.20.mp3",
+  "dur": 3.81,
+  "hash": "fdaf5fe389e1",
+  "v": "3806194e"
+ },
+ "end.many": {
+  "file": "end.many.mp3",
+  "dur": 3.05,
+  "hash": "5bff5e9a9cab",
+  "v": "2627c464"
+ },
+ "start": {
+  "file": "start.mp3",
+  "dur": 0.86,
+  "hash": "7c27c7c8d10b",
+  "v": "0ff95d24"
+ },
+ "hello": {
+  "file": "hello.mp3",
+  "dur": 4.11,
+  "hash": "7f0264bfff18",
+  "v": "b48212a3"
+ },
+ "station.yaga": {
+  "file": "station.yaga.mp3",
+  "dur": 4.33,
+  "hash": "815efe8cea1e",
+  "v": "48848617"
+ },
+ "ammo.empty": {
+  "file": "ammo.empty.mp3",
+  "dur": 3.19,
+  "hash": "031eddcd0874",
+  "v": "9486684e"
+ },
+ "car.broken": {
+  "file": "car.broken.mp3",
+  "dur": 5.26,
+  "hash": "fa974ac59068",
+  "v": "56d289f5"
+ },
+ "power.shield": {
+  "file": "power.shield.mp3",
+  "dur": 4.19,
+  "hash": "1aec8393f151",
+  "v": "64282fcc"
+ },
+ "power.turbo": {
+  "file": "power.turbo.mp3",
+  "dur": 4.95,
+  "hash": "dfb55e9a7704",
+  "v": "5e4ec676"
+ },
+ "power.rapid": {
+  "file": "power.rapid.mp3",
+  "dur": 5.32,
+  "hash": "edf582c4607d",
+  "v": "8500317b"
+ },
+ "power.repair": {
+  "file": "power.repair.mp3",
+  "dur": 1.38,
+  "hash": "9b0f7647d7fc",
+  "v": "32feb349"
+ },
+ "place.castle": {
+  "file": "place.castle.mp3",
+  "dur": 3.2,
+  "hash": "b0bab6d11185",
+  "v": "8ad091a1"
+ },
+ "place.vampire": {
+  "file": "place.vampire.mp3",
+  "dur": 2.52,
+  "hash": "eaf8f48a58dc",
+  "v": "c4925817"
+ },
+ "place.swamp": {
+  "file": "place.swamp.mp3",
+  "dur": 3.92,
+  "hash": "b36219ce644e",
+  "v": "9f4db31c"
+ },
+ "place.ginger": {
+  "file": "place.ginger.mp3",
+  "dur": 2.9,
+  "hash": "9604f78b26bb",
+  "v": "fd9deca3"
+ },
+ "place.mill": {
+  "file": "place.mill.mp3",
+  "dur": 1.46,
+  "hash": "24d1861c8f15",
+  "v": "5a6c2dde"
+ },
+ "place.light": {
+  "file": "place.light.mp3",
+  "dur": 1.28,
+  "hash": "782ebce7d6d7",
+  "v": "0acd8a9a"
+ },
+ "place.park": {
+  "file": "place.park.mp3",
+  "dur": 2.89,
+  "hash": "0930c80b8230",
+  "v": "1577a8de"
+ },
+ "win.me": {
+  "file": "win.me.mp3",
+  "dur": 1.87,
+  "hash": "3c39ef81e606",
+  "v": "083f8892"
+ },
+ "win.someone": {
+  "file": "win.someone.mp3",
+  "dur": 2.55,
+  "hash": "4eb6d02dbf10",
+  "v": "7057839d"
+ },
+ "win.1": {
+  "file": "win.1.mp3",
+  "dur": 1.99,
+  "hash": "c364d0a20e51",
+  "v": "fe0821ff"
+ },
+ "win.2": {
+  "file": "win.2.mp3",
+  "dur": 2.59,
+  "hash": "30ba6569150c",
+  "v": "439f5cd5"
+ },
+ "win.3": {
+  "file": "win.3.mp3",
+  "dur": 1.97,
+  "hash": "1ba4f36ed99f",
+  "v": "d2f0b8b0"
+ },
+ "got.someone": {
+  "file": "got.someone.mp3",
+  "dur": 1.4,
+  "hash": "1cc7c3e89cc5",
+  "v": "23351cce"
+ },
+ "got.1": {
+  "file": "got.1.mp3",
+  "dur": 2.6,
+  "hash": "3fdab906f80f",
+  "v": "582c54c1"
+ },
+ "got.2": {
+  "file": "got.2.mp3",
+  "dur": 1.72,
+  "hash": "902eb87ade4e",
+  "v": "d87687a6"
+ },
+ "got.3": {
+  "file": "got.3.mp3",
+  "dur": 2.18,
+  "hash": "bc3f2005ff30",
+  "v": "2101d0c5"
+ },
+ "code.prefix": {
+  "file": "code.prefix.mp3",
+  "dur": 2.04,
+  "hash": "374aba10a17d",
+  "v": "9c4308bc"
+ },
+ "digit.0": {
+  "file": "digit.0.mp3",
+  "dur": 1.27,
+  "hash": "8ce92f532343",
+  "v": "c273e491"
+ },
+ "digit.1": {
+  "file": "digit.1.mp3",
+  "dur": 0.93,
+  "hash": "78beea81eb9b",
+  "v": "698196ba"
+ },
+ "digit.2": {
+  "file": "digit.2.mp3",
+  "dur": 0.73,
+  "hash": "55640ef4d35e",
+  "v": "bcc055ab"
+ },
+ "digit.3": {
+  "file": "digit.3.mp3",
+  "dur": 0.64,
+  "hash": "73fd6c264e48",
+  "v": "03afc6aa"
+ },
+ "digit.4": {
+  "file": "digit.4.mp3",
+  "dur": 1.18,
+  "hash": "9ecb113514d2",
+  "v": "fd835133"
+ },
+ "digit.5": {
+  "file": "digit.5.mp3",
+  "dur": 0.83,
+  "hash": "6ae6d2a15a8c",
+  "v": "e514170e"
+ },
+ "digit.6": {
+  "file": "digit.6.mp3",
+  "dur": 1.09,
+  "hash": "9b5cac817fec",
+  "v": "5ca54a42"
+ },
+ "digit.7": {
+  "file": "digit.7.mp3",
+  "dur": 1.11,
+  "hash": "35cfe82d0558",
+  "v": "5b8ef4c4"
+ },
+ "digit.8": {
+  "file": "digit.8.mp3",
+  "dur": 1.35,
+  "hash": "abc0487e43c3",
+  "v": "fef37bb5"
+ },
+ "digit.9": {
+  "file": "digit.9.mp3",
+  "dur": 1.3,
+  "hash": "2b1a2bc31fe6",
+  "v": "26dce004"
+ }
+}
