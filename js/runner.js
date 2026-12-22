@@ -15,6 +15,7 @@
 // opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_next, run_left, run_right,
 // run_ask. What the voice says is in the catalogue (js/phrases.js), not in T.
 // F2: ctx.lesson (optional) turns the flight into letter tasks — see js/runner-letters.js. Without it rows hold stars only.
+// F3: with letter tasks Baba Yaga's arsenal joins in (pots, fly agarics, apples, feathers; hearts) — js/runner-arsenal.js.
 
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
 import {HEROES} from './runner-hero.js?v=dev';
@@ -22,6 +23,7 @@ import {goldMat} from './runner-toon.js?v=dev';
 import {createBackdrop,loadOverrides,artSource,artTexture} from './runner-backdrop.js?v=dev';
 import {letterMesh,dress,warm,GLYPH} from './runner-glyph.js?v=dev';
 import {createLetterTasks,TASK_CFG} from './runner-letters.js?v=dev';
+import {makeArsenalKinds,createArsenal,HAZARDS} from './runner-arsenal.js?v=dev';
 
 /* Every gameplay number in one place. Distances are metres along a row's path. Speed and row gap may be
    overridden by a view (see VIEWS in runner-themes.js). */
@@ -42,12 +44,27 @@ export const RUNNER_CFG={
   boost:.7,          // F2: seconds of the little dash after a right letter (the world rushes by, rows keep their speed)
   endAuto:8,         // the result screen goes back to the island by itself after this many seconds
   view:'behind',     // the default view
+  // F3: Baba Yaga's arsenal (js/runner-arsenal.js), in flights with letters
+  arsenal:{
+    on:true,
+    hearts:3,          // hearts at the start, and the most there can be
+    quiet:20,          // s at the start of a round with no things at all
+    every:[2,3],       // a hazard (pot or fly agaric) at most once every 2–3 tasks
+    shroom:.4,         //   share of fly agarics among hazards
+    bonusEvery:[2,3],  // a bonus at most once every 2–3 tasks: an apple when a heart is missing, else a feather…
+    feather:.5,        //   …this often
+    shield:5,          // s of the feather's shield
+    shroomFor:3,       // s of a fly agaric's spell
+    bigHead:1.35,      //   the big head's scale
+    shake:.35,         // s of the camera shake after a pot
+    boomWait:1,        // "Boom!" is said only if the voice is free within this many s (the letters come first)
+  },
 };
 const VIS=.9;
 // V1: bloom (glow) from the three.js r128 examples, vendored next to three.min.js; loaded on first use
 const BLOOM_FILES=['shaders/CopyShader','shaders/LuminosityHighPassShader','postprocessing/EffectComposer','postprocessing/ShaderPass','postprocessing/RenderPass','postprocessing/UnrealBloomPass'];
 
-/* Object kinds a row slot can hold. F2 adds letters, F3 hazards. make() is called once per slot. */
+/* Object kinds a row slot can hold. F2 adds letters, F3 Baba Yaga's things (js/runner-arsenal.js). make() is called once per slot. */
 function makeKinds(THREE){
   // a five-pointed star, extruded, shared by every star
   const sh=new THREE.Shape();
@@ -84,15 +101,16 @@ export function createRunner(ctx){
   const {THREE,renderer}=ctx,C=RUNNER_CFG;
   const rnd=ctx.rnd||Math.random;   // T1: a seeded stream with ?debug&seed
   const $=id=>document.getElementById(id);
-  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
+  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),heartsEl=$('runHearts'),restEl=$('runEndRest'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
 
   let built=false,lastLane=1,strips=[],stripGeo,stripMat,markGeo,markMat,trackY=0,trackOn=false,scene,cam,theme,themeId,KINDS;
   let rider,pose,headPivot,head,broom,face,hero,heroes={},backdrop=null,backdrops={},bloomWanted=false;
   let rows=[],nRows=0,scenery=[],sceneryOn=0,chasers={},chaser=null;
-  let tasks=null,lesson=ctx.lesson||null,seq=0,boostT=9,recoilT=9;
+  let tasks=null,lesson=ctx.lesson||null,seq=0,boostT=9,recoilT=9,arsenal=null,shakeT=9,restDue=false;
   // the current view and what follows from it
   let V=null,viewId=null,speed=C.speed,gap=C.rowGap,spawn=76,flow=1;
   // state
+  let endWhy=null;
   let phase='off',       // off | fly | end
     done=null,T=null,t=0,stars=0,caught=0,wrong=0,lane=0,x=0,fromX=0,lp=1,endT=0,dist=0,
     bankZ=0,bankY=0,hopT=1,hopH=0,glanceT=5,glanceA=-1,glanceDir=1,glanceK=1;
@@ -124,7 +142,7 @@ export function createRunner(ctx){
     built=true;
     scene=new THREE.Scene();
     cam=new THREE.PerspectiveCamera(58,1,.1,2000);   // V1: the skyTale ground reaches the horizon
-    KINDS=makeKinds(THREE);
+    KINDS={...makeKinds(THREE),...makeArsenalKinds(THREE)};
     // the track (lane strips and row marks); colours and height come from the theme, length from the view
     const tm=o=>new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,...o});
     stripGeo=new THREE.PlaneGeometry(C.laneW*.8,1);stripMat=tm({});
@@ -271,9 +289,28 @@ export function createRunner(ctx){
   function fillRow(r){
     r.task=false;
     if(tasks&&seq++%2===0){tasks.row(r);return}
+    if(arsenal&&arsenal.fill(r))return;      // F3: a thing of Baba Yaga's, alone in its row
     const k=rollRow();r.slots.forEach((s,i)=>setSlot(s,k.includes(i)?'star':null));
   }
-  const clearRow=r=>{r.slots.forEach(s=>setSlot(s,null));if(r.task&&tasks)tasks.drop(r);r.task=false};
+  const clearRow=r=>{r.slots.forEach(s=>setSlot(s,null));if(r.task&&tasks)tasks.drop(r);r.task=false;r.item=null};
+  /* F3: is the way to a right letter in lane l (index) of row r free, for a rider in lane me? No hazard ahead in that
+     lane, and none nearer than r in a lane the rider has to cross */
+  function clearPath(r,l,me){
+    const lo=Math.min(l,me),hi=Math.max(l,me);
+    for(let i=0;i<nRows;i++){
+      const q=rows[i];if(q===r||!q.live||!q.item||q.s>=0)continue;
+      for(let k=0;k<C.lanes;k++){
+        const s=q.slots[k];if(!s.kind||s.pop||!HAZARDS.includes(s.kind))continue;
+        if(k===l||(q.s>r.s&&k>lo&&k<hi))return false;
+      }
+    }
+    return true;
+  }
+  /* F3: the lane index of the right letter on its way, or null */
+  function goalLane(){
+    const a=tasks&&tasks.armed,d=tasks&&tasks.target;if(!a||!d||a.result)return null;
+    const k=a.slots.findIndex(s=>s.d&&s.d[0]===d[0]);return k<0?null:k;
+  }
   // the first row starts a little ahead so the first second is calm; the rest follow every gap
   function placeRows(){
     seq=0;
@@ -314,10 +351,23 @@ export function createRunner(ctx){
       if(k==='star'){ctx.tone(880,.09,'triangle',.07);ctx.tone(1320,.14,'triangle',.06,.06)}
       else if(k==='right'){[660,880,1175].forEach((f,i)=>ctx.tone(f,.12,'triangle',.08,i*.07))}
       else if(k==='oops'){ctx.tone(330,.14,'sine',.09);ctx.tone(247,.2,'sine',.08,.1)}
+      // F3: the arsenal — a round cheerful boom, a soft bonk off the shield, a boing, a hiccup, bonuses
+      else if(k==='boom'){ctx.tone(150,.22,'triangle',.13);ctx.tone(95,.3,'sine',.12,.04);ctx.tone(440,.1,'triangle',.05,.16)}
+      else if(k==='bonk'){ctx.tone(520,.08,'triangle',.07);ctx.tone(780,.1,'triangle',.05,.05)}
+      else if(k==='shroom'){[300,450,620,450].forEach((f,i)=>ctx.tone(f,.09,'sine',.07,i*.07))}
+      else if(k==='hic'){ctx.tone(940,.06,'sine',.06);ctx.tone(700,.05,'sine',.04,.05)}
+      else if(k==='apple'){[523,784,1047].forEach((f,i)=>ctx.tone(f,.1,'triangle',.07,i*.06))}
+      else if(k==='feather'){[880,1109,1319,1760].forEach((f,i)=>ctx.tone(f,.12,'triangle',.06,i*.06))}
     }catch(_){}},
     feel(name){const e=face.set(name);if(e&&e.hop){hopT=0;hopH=e.hop}},
     sparks:k=>sparks(k,x,C.objY+.3,0),
-    letterHit(s){if(tasks)tasks.hit(s,s.row)}};
+    letterHit(s){if(tasks)tasks.hit(s,s.row)},
+    // F3: a thing of the arsenal: a hazard bounces off aside (like a wrong letter), a bonus flies up
+    item(s){
+      if(!arsenal)return;
+      if(arsenal.hit(s.kind)){s.knock=x>=laneX(s.lane)?-1:1;if(Math.abs(x-laneX(s.lane))<.3)s.knock=s.lane>0?1:-1}
+      else sparks('star',laneX(s.lane),C.objY,Z(s.row.s));
+    }};
 
   /* ---------- F2: sparks (a small pool of glowing bits) ---------- */
   const SPARK_N=48,sparkGeo=new THREE.OctahedronGeometry(.09,0),sparkPool=[];
@@ -378,14 +428,19 @@ export function createRunner(ctx){
     applyTheme(opts.theme||ctx.theme||'sky');applyView(opts.view||ctx.view||C.view);setupScenery();closeup=null;
     t=0;stars=0;caught=0;wrong=0;boostT=recoilT=9;lane=0;x=0;fromX=0;lp=1;endT=0;dist=0;lastLane=1;bankZ=bankY=0;hopT=1;glanceA=-1;glanceT=rndIn(V.glance&&V.glance.every);
     // F2: letter tasks while the lesson is on (the flight writes letter stats meanwhile)
-    tasks=null;
+    tasks=null;if(arsenal)arsenal.end();arsenal=null;shakeT=9;restDue=false;
     if(lesson){
       const before=lesson.begin();      // F2b: flights before this one (0: the child's first flight)
-      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),
+      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),clear:clearPath,
         ahead:()=>rows.filter(r=>r.live&&r.s<0).sort((a,b)=>b.s-a.s),lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson));
       tasks.reset({first:before===0});
+      arsenal=arsenalFor||(arsenalFor=createArsenal({THREE,scene,get cfg(){return C.arsenal},rnd,t:()=>t,tasks:()=>tasks.count,goal:goalLane,lanes:C.lanes,
+        setSlot,hero:()=>hero,cam:()=>cam,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),sfx:k=>R.sfx(k),feel:k=>R.feel(k),hop:h=>{hopT=0;hopH=h},
+        shake:()=>{shakeT=0},empty:()=>{restDue=true},hud:heartsUI}));
       try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
     }
+    if(arsenal)arsenal.reset();
+    heartsUI(arsenal?arsenal.hearts:0);
     placeRows();
     const ld=leadTime();if(ld<C.minLead)console.warn('runner: in view',viewId,'rows show up only',ld.toFixed(2),'s ahead');
     rider.position.set(0,1,0);headPivot.rotation.set(V.headTilt||0,0,0);
@@ -398,18 +453,31 @@ export function createRunner(ctx){
     update(0);
   }
   const rndIn=r=>r?r[0]+rnd()*(r[1]-r[0]):1e9;
-  let tasksFor=null,moves=0;
-  function end(){
+  let tasksFor=null,arsenalFor=null,moves=0;
+  /* F3: the hearts on screen: full ones, then the lost ones pale; hidden without the arsenal */
+  let heartsShown=-1;
+  function heartsUI(n){
+    if(!heartsEl)return;heartsEl.hidden=!arsenal;
+    if(n===heartsShown)return;heartsShown=n;
+    const max=C.arsenal.hearts;
+    heartsEl.innerHTML=Array.from({length:max},(_,i)=>`<i class="${i<n?'on':'off'}">${i<n?'❤️':'🤍'}</i>`).join('');
+    heartsEl.dataset.n=n;
+  }
+  /* why: 'time' — the round is over; 'rest' (F3) — no hearts left: the same result, softly, never "you lost" */
+  function end(why='time'){
     phase='end';endT=0;
     face.setBase('proud');
     if(lesson)lesson.end();
+    if(arsenal)arsenal.end();
+    endWhy=why;if(restEl){restEl.hidden=why!=='rest';restEl.textContent=T.run_rest||''}
     askEl.hidden=true;
     // F2: letters caught, then stars
     if(tasks){endTxt.textContent=T.run_total(caught);endStars.textContent=T.run_stars(stars);endStars.hidden=false}
     else{endTxt.textContent=T.run_stars(stars);endStars.hidden=true}
     endEl.hidden=false;
     try{nextBtn.focus({preventScroll:true})}catch(_){}
-    ctx.say('end',{n:caught},{replace:true});   // F2b: letters only; stars are on screen
+    if(why==='rest'){ctx.say('rest',{},{replace:true});ctx.say('end',{n:caught})}   // F3: "What a flight! Let's rest!", then the letters
+    else ctx.say('end',{n:caught},{replace:true});   // F2b: letters only; stars are on screen
   }
   function finish(){
     if(!done)return;
@@ -418,7 +486,7 @@ export function createRunner(ctx){
   function stop(){
     if(lesson&&phase!=='off')lesson.end();
     if(phase!=='off')ctx.hush();      // what still waits is stale; the phrase being said ends by itself
-    phase='off';done=null;coachUI(0);
+    phase='off';done=null;coachUI(0);if(arsenal)arsenal.end();
     el.hidden=true;endEl.hidden=true;document.body.classList.remove('flying');
   }
 
@@ -533,7 +601,10 @@ export function createRunner(ctx){
     if(chaser){chaser.position.y=V.chaser.at[1]+Math.sin(dist*.05)*.6;chaser.position.x=V.chaser.at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
     barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
-    if(flying){showAsk();if(tasks)tasks.tick()}
+    if(arsenal)arsenal.update(dt,flying,ctx.now?ctx.now():performance.now()/1000);
+    if(shakeT<C.arsenal.shake)shakeT+=dt;
+    if(flying&&restDue){restDue=false;end('rest')}
+    if(phase==='fly'){showAsk();if(tasks)tasks.tick()}
     coachUI(flying&&tasks?tasks.coachDir():0);
   }
 
@@ -591,6 +662,8 @@ export function createRunner(ctx){
   }
   function render(){
     setupCam();
+    // F3: a short shake after a pot: the camera only moves a little, nothing flashes
+    if(shakeT<C.arsenal.shake){const k=1-shakeT/C.arsenal.shake,a=.22*k*k;cam.position.x+=Math.sin(shakeT*61)*a;cam.position.y+=Math.cos(shakeT*47)*a*.7;cam.updateMatrixWorld()}
     const c=closeup?closeCam():cam;
     bloomWanted=!!(theme.bloom&&ctx.gfx>=1);
     bloomOn=bloomWanted&&bloomFrame(c);
@@ -798,6 +871,16 @@ export function createRunner(ctx){
       art:artSource,
       closeup:k=>{closeup=k||null},
       get chaser(){return chaser},get hero(){return hero},
+      // F3: the arsenal. put(kind, lane index, seconds ahead) puts a thing on the nearest free row that far (tests, shots)
+      arsenal:()=>arsenal?{...arsenal.info(),endWhy,shake:shakeT<C.arsenal.shake}:null,
+      get hearts(){return arsenal?arsenal.hearts:null},set hearts(v){if(arsenal)arsenal.hearts=v},
+      cast:k=>arsenal&&arsenal.cast(k),
+      put:(kind,l,sec)=>{
+        if(!arsenal)return null;
+        const want=sec*speed,free=rows.filter(r=>r.live&&r.s<-2&&!r.item&&r!==(tasks&&tasks.armed)&&!r.slots.some(s=>s.kind==='letter')).sort((a,b)=>Math.abs(-a.s-want)-Math.abs(-b.s-want));
+        if(!free.length)return null;
+        arsenal.put(free[0],kind,l);return +free[0].s.toFixed(2);
+      },
     },
   };
 }

@@ -142,5 +142,9 @@
  "digit.6": "six",
  "digit.7": "seven",
  "digit.8": "eight",
- "digit.9": "nine"
+ "digit.9": "nine",
+ "boom": "Boom!",
+ "apple": "An apple!",
+ "feather": "A firebird feather!",
+ "rest": "What a flight! Let's rest!"
 }

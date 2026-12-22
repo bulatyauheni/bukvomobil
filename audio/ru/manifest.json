@@ -976,5 +976,11 @@
   "dur": 1.3,
   "hash": "2b1a2bc31fe6",
   "v": "26dce004"
+ },
+ "boom": {
+  "file": "boom.mp3",
+  "dur": 1.01,
+  "hash": "9383ba1ce724",
+  "v": "fe40d908"
  }
 }

@@ -34,6 +34,9 @@
 // eng.ahead() → the rows on their way to the rider, the nearest first; eng.voiceLeft() → s until the voice is free.
 // eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
 // changes so far).
+// F3: eng.clear(row, lane, riderLane) (lane indexes 0…lanes−1, optional) — false when a hazard of Baba Yaga's arsenal
+// (js/runner-arsenal.js) would stand in the way to a right letter in that lane: the right letter goes elsewhere, or
+// onto a later row. A row holding a thing (r.item) never gets letters.
 //
 // F2b: learning to fly.
 //   - The right letter never shows in the rider's lane (the lane the rider is in, or moving to, when the letters
@@ -95,8 +98,10 @@ export function createLetterTasks(eng,lesson){
     for(let i=lanes.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[lanes[i],lanes[j]]=[lanes[j],lanes[i]]}
     // the right letter: never in the rider's lane; in the first flight's first tasks, next to it
     const me=eng.lane()+(N-1)/2,near=first&&st.tasks<=C.nearTasks;
-    let can=lanes.filter(l=>l!==me&&(!near||Math.abs(l-me)===1));
-    if(!can.length)can=lanes.filter(l=>l!==me);
+    const free=l=>l!==me&&(!eng.clear||eng.clear(r,l,me));
+    let can=lanes.filter(l=>free(l)&&(!near||Math.abs(l-me)===1));
+    if(!can.length)can=lanes.filter(free);
+    if(!can.length)return null;     // F3: every way is blocked on this row: a later row
     const at=can[0];lanes.splice(lanes.indexOf(at),1);lanes.unshift(at);
     r.slots.forEach(s=>eng.setSlot(s,null));
     eng.setSlot(r.slots[lanes[0]],'letter',target);
@@ -105,9 +110,10 @@ export function createLetterTasks(eng,lesson){
   }
   /* show the letters of row r and say the task */
   function arm(r){
-    if(!target&&!choose())return;
-    armed=r;r.task=true;r.result=null;
-    const at=dress(r);st.asked++;
+    if(!target&&!choose())return false;
+    const at=dress(r);
+    if(!at)return false;
+    armed=r;r.task=true;r.result=null;st.asked++;
     r.coach=st.tasks<=C.coachTasks||back;if(r.coach)st.coached++;
     if(at.lane===at.rider)st.inLane++;
     const show=-r.s/eng.speed();st.minShow=Math.min(st.minShow,show);
@@ -121,6 +127,7 @@ export function createLetterTasks(eng,lesson){
       fresh=false;
     }
     // after a wrong letter or a missed row the voice has already asked again (see hit, passed)
+    return true;
   }
   /* a new task's phrases replace whatever still waits in the queue */
   const say=(id,d)=>eng.say(id,{d},{replace:true});
@@ -132,9 +139,9 @@ export function createLetterTasks(eng,lesson){
     if(armed||(st.asked&&eng.t()-shownT<C.minGap-1e-6))return;
     const left=eng.voiceLeft(),again=reason==='wrong'||reason==='missed';
     if(!again&&left>.02)return;
-    const need=again?Math.max(C.minShow,left):C.minShow,far=eng.ahead().filter(r=>-r.s/eng.speed()>=need);
-    const r=(fresh&&far.find(r=>-r.s/eng.speed()>=C.freshShow))||far[0];
-    if(r)arm(r);
+    const need=again?Math.max(C.minShow,left):C.minShow,far=eng.ahead().filter(r=>!r.item&&-r.s/eng.speed()>=need);
+    const f=fresh&&far.find(r=>-r.s/eng.speed()>=C.freshShow);
+    for(const r of f?[f,...far.filter(q=>q!==f)]:far)if(arm(r))break;
   }
   /* the rider flew into a letter of the armed row */
   function hit(s,r){
@@ -181,7 +188,7 @@ export function createLetterTasks(eng,lesson){
     return s?Math.sign(s.lane-eng.lane()):0;
   }
   return {reset,row,hit,passed,drop,tick,coachDir,
-    get target(){return target},get armed(){return armed},
+    get target(){return target},get armed(){return armed},get count(){return st.tasks},
     taskSec:()=>Math.max(0,eng.t()-since),
     info:()=>({target:target&&target[0],armedLane:armed?(armed.slots.find(s=>s.d&&target&&s.d[0]===target[0])||{}).lane:null,
       armedS:armed?+armed.s.toFixed(2):null,first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};

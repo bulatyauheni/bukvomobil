@@ -165,7 +165,9 @@ try {
       });
       return { n: all.length, kinds: new Set(P.log.flatMap(e => e.ids)).size, bad };
     });
-    const dev = await pg.evaluate(() => window.__byDevice || []);
+    // phrases left to the device's voice on purpose (DEVICE_ONLY, below) do not count
+    const devOk = new Set(DEVICE_ONLY.map(k => { const [lg, id] = k.split('/'); return cat[lg].C[id]; }));
+    const dev = (await pg.evaluate(() => window.__byDevice || [])).filter(t => !devOk.has(t));
     check(dev.length === 0, `S2.3: ${label} — всё сказано голосом Lumi`, dev.slice(0, 5).join(', '));
     check(a.bad.length === 0, `S2.0: ${label} — у каждой сказанной фразы есть id в каталоге`, a.bad.slice(0, 5).join('; ') || `фраз ${a.n}, разных кусков ${a.kinds}`);
   };
@@ -211,7 +213,8 @@ try {
   check(JSON.stringify(ends) === JSON.stringify(endsWant), 'S2.0: итог 0, 1, 2, 5, 20 букв — числом, 21 и 35 — «Молодец! Много букв!»', JSON.stringify(ends.map(e => e[0])));
   // S2.3: Lumi's recordings cover the whole catalogue. Phrases left to the device's voice on purpose: none; add
   // '<lang>/<id>' here if one sounds better there
-  const DEVICE_ONLY = [];
+  // F3: the daily TTS quota ran out after «Бум!» on 2026-12-22; these three are recorded with the next quota
+  const DEVICE_ONLY = ['ru/apple', 'ru/feather', 'ru/rest'];
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = ['en'];
   for (const lg of ['ru', 'en']) {
@@ -930,11 +933,17 @@ try {
     });
     check(lc.some(x => !x.far) && lc.every(x => x.far || x.med >= 3), `${view}${tag}: буква на пути к герою контрастна к фону (≥ 3 за последние 4 с)`, lc.map(x => `${x.m}м:${x.med}${x.far ? ' (дальше 4 с, не проверяется)' : ''}`).join(' ') + `; худший кадр ${Math.min(...lc.filter(x => !x.far).map(x => x.low))}`);
     const run = await page.evaluate(faces => {
-      const g = window.__g, r = g.runner, res = { faceBad: [], clouds: 0, low: 9, joy: false, glance: 0, n: 0 };
-      let i = 0;
+      const g = window.__g, r = g.runner, res = { faceBad: [], clouds: 0, low: 9, joy: false, glance: 0, n: 0, hz: [], things: 0 };
+      let i = 0, asked = r.task().asked;
       while (r.phase === 'fly' && i < 2000) {
         // F2: fly at the right letter of the task row; at a star now and then
         const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS), s = r.objects.find(o => o.kind === 'star' && o.s < -2);
+        // F3: a hazard is never in the right letter's lane or row, nor (at a showing, nearer) in a lane between the rider and it
+        const hz = r.objects.filter(h => (h.kind === 'pot' || h.kind === 'shroom') && h.s < 0);
+        if (o) for (const h of hz) if (h.lane === o.lane || h.s === o.s) res.hz.push(`${r.t.toFixed(2)} ${h.kind}@${h.lane} у буквы`);
+        if (tk.asked > asked && o) { asked = tk.asked; const lo = Math.min(r.lane, o.lane), hi = Math.max(r.lane, o.lane);
+          for (const h of hz) if (h.s > o.s && h.lane > lo && h.lane < hi) res.hz.push(`${r.t.toFixed(2)} ${h.kind}@${h.lane} на пути`); }
+        if (r.t < 20 && r.objects.some(h => ['pot', 'shroom', 'apple', 'feather'].includes(h.kind))) res.hz.push(`${r.t.toFixed(2)} помеха до 20 с`);
         const go = s && r.stars < 2 && (!o || s.s > o.s) ? s : o;
         if (go && go.lane !== r.lane) r.move(Math.sign(go.lane - r.lane));
         const before = r.stars + r.letters;
@@ -947,11 +956,12 @@ try {
           if (i % 10 === 0) { res.clouds += r.cloudHits(); res.low = Math.min(res.low, r.riderBox().y0); }
         }
       }
-      return { ...res, phase: r.phase, t: r.t, stars: r.stars, letters: r.letters, asked: r.task().asked, minShow: r.task().minShow };
+      return { ...res, phase: r.phase, t: r.t, stars: r.stars, letters: r.letters, asked: r.task().asked, minShow: r.task().minShow, things: r.arsenal().log.length, hearts: r.hearts };
     }, view !== 'behind');
     must(run.phase === 'end' && run.t === 60, `${view}${tag}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
     check(run.letters >= 1 && run.joy, `${view}${tag}: поймал букву или звезду — радость`, `букв ${run.letters}, звёзд ${run.stars}`);
-    check(run.asked >= 10 && run.minShow >= 3, `${view}${tag}: ≥ 10 заданий за раунд, буквы появляются ≥ 3 с до героя`, `заданий ${run.asked}, минимум ${run.minShow.toFixed(2)} с`);
+    check(run.asked >= 10 && run.minShow >= 3, `${view}${tag}: ≥ 10 заданий за раунд, буквы появляются ≥ 3 с до героя`, `заданий ${run.asked}, минимум ${run.minShow.toFixed(2)} с, предметов ${run.things}`);
+    check(run.things > 0 && run.hz.length === 0, `${view}${tag}: F3 — помехи только после 20 с, не в полосе и не в ряду верной буквы, путь к ней свободен`, `предметов ${run.things}, сердечек ${run.hearts}; ${run.hz.slice(0, 4).join('; ')}`);
     if (view !== 'behind') check(run.faceBad.length === 0, `${view}${tag}: лицо видно весь раунд, его ничего не закрывает`,
       `проверок ${run.n}, плохих ${run.faceBad.length}: ${run.faceBad.slice(0, 4).join('; ')}`);
     if (view === 'flee') check(run.glance > .5, `flee${tag}: герой оглядывается через плечо`, `поворот головы до ${run.glance.toFixed(2)} рад`);
@@ -983,6 +993,117 @@ try {
     must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), `${view}${tag} (узкий экран): Esc вернул на остров`);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
+  {
+  // F3: Baba Yaga's arsenal (no ?dev needed): hearts on screen, nothing in the first 20 s, pots −1, apples +1 (at most 3),
+  // the feather's shield, fly agaric spells that never touch the controls, and a soft end at 0 hearts.
+  // The rules of where things go are checked over whole rounds above (F2 autopilot and every view).
+  await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); });
+  must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F3: полёт начался');
+  const h0 = await page.evaluate(() => ({ hearts: window.__g.runner.hearts, shown: !document.querySelector('#runHearts').hidden, n: document.querySelector('#runHearts').dataset.n, text: document.querySelector('#runHearts').textContent }));
+  check(h0.hearts === 3 && h0.shown && h0.n === '3' && h0.text === '❤️❤️❤️', 'F3: на старте 3 сердечка, видны на экране', JSON.stringify(h0));
+  const quiet = await page.evaluate(() => {
+    const g = window.__g, r = g.runner, seen = [], THINGS = ['pot', 'shroom', 'apple', 'feather'];
+    while (r.t < 20 - 1e-6) { for (const o of r.objects) if (THINGS.includes(o.kind)) seen.push(`${r.t.toFixed(2)}:${o.kind}`); g.adv(.05); }
+    const log0 = r.arsenal().log.length;
+    let first = null;
+    for (let i = 0; i < 400 && first === null; i++) { g.adv(.05); const a = r.arsenal(); if (a.log.length) first = a.log[0]; }
+    return { seen, log0, first };
+  });
+  check(quiet.seen.length === 0 && quiet.log0 === 0, 'F3: в первые 20 с раунда помех и бонусов нет', JSON.stringify(quiet.seen.slice(0, 4)));
+  check(!!quiet.first && quiet.first.t >= 20, 'F3: после 20 с помехи появляются', JSON.stringify(quiet.first));
+  // from here on only the things the test puts itself; let what is on the way go by
+  await page.evaluate(() => { const g = window.__g, r = g.runner; r.cfg.arsenal.on = false; for (let i = 0; i < 120; i++) g.adv(.05); r.cfg.round = 9999; r.hearts = 3; });
+  // the rider flies through one thing put in its own lane ~1.2 s ahead
+  const flyThing = (kind, sec = 1.2) => page.evaluate(([kind, sec]) => {
+    const g = window.__g, r = g.runner, b = r.arsenal(), at = window.__spoken.length, s = r.put(kind, r.lane + 1, sec);
+    if (s === null) return null;
+    let shake = false;
+    for (let i = 0; i < 80; i++) { g.adv(.05); if (r.arsenal().shake) shake = true; if (!r.objects.some(o => o.kind === kind && o.s < 0)) break; }
+    const a = r.arsenal();
+    return { s, before: b.hearts, after: a.hearts, shield: a.shield, blocked: a.blocked - b.blocked, spell: a.spell, shake, said: window.__spoken.slice(at), phase: r.phase };
+  }, [kind, sec]);
+  const wr = await page.evaluate(() => window.__g.runner.hearts);
+  const wf = await flyRow(page, 'wrong');
+  check(!!wf && wf.after.wrong === wf.before.wrong + 1 && await page.evaluate(() => window.__g.runner.hearts) === wr, 'F3: неверная буква сердечко не отнимает', `сердечек ${wr} → ${await page.evaluate(() => window.__g.runner.hearts)}`);
+  const keepDecoysF3 = await page.evaluate(() => { const c = window.__g.runner.taskCfg, k = c.decoys; c.decoys = [0, 0]; return k; });   // no wrong letter to drop «Бум!» from the queue
+  // «Бум!» is said into a free voice (the letters come first): no new letters for a while, the last row gone, silence
+  const keepGap = await page.evaluate(() => { const c = window.__g.runner.taskCfg, k = c.minGap; c.minGap = 99; return k; });
+  await until(page, () => window.__g.voiceQ.left() === 0 && window.__g.runner.task().armedS === null, null, 15);
+  const pot1 = await flyThing('pot', .8);
+  await page.evaluate(k => { window.__g.runner.taskCfg.minGap = k; }, keepGap);
+  const boomFrom = await page.evaluate(() => window.__spoken.length) - pot1.said.length;
+  check(!!pot1 && pot1.after === pot1.before - 1 && pot1.shake && await heard([cat.ru.C.boom], boomFrom, 3), `F3: котелок — −1 сердечко, встряска, голос «${cat.ru.C.boom}»`, JSON.stringify({ ...pot1, said: await spokenFrom(boomFrom) }));
+  check(await page.evaluate(() => document.querySelector('#runHearts').dataset.n) === String(pot1.after), 'F3: сердечки на экране обновились', await page.textContent('#runHearts'));
+  const ap1 = await flyThing('apple'), ap2 = await flyThing('apple');
+  check(!!ap1 && !!ap2 && ap1.after === ap1.before + 1 && ap2.after === 3 && ap2.before === 3, 'F3: яблочко +1 сердечко, больше 3 не бывает', `${ap1 && ap1.before} → ${ap1 && ap1.after} → ${ap2 && ap2.after}`);
+  const fe = await flyThing('feather');
+  const shownNow = await page.evaluate(() => window.__g.runner.arsenal().shown);
+  check(!!fe && fe.shield > 4 && shownNow, 'F3: перо — щит на 5 с, виден на герое', JSON.stringify({ shield: fe && fe.shield, shownNow }));
+  const pot2 = await flyThing('pot');
+  await flyThing('feather');   // a fresh shield: the fly agaric must meet it well before it fades
+  const sh2 = await flyThing('shroom');
+  check(!!sh2 && sh2.shield > .5, 'F3: мухомор встретил щит', JSON.stringify(sh2));
+  check(!!pot2 && pot2.after === pot2.before && pot2.blocked === 1 && !pot2.shake, 'F3: щит гасит котелок — сердечко цело', JSON.stringify(pot2));
+  check(!!sh2 && !sh2.spell && sh2.blocked === 1, 'F3: под щитом мухомор не действует', JSON.stringify(sh2));
+  const shOff = await until(page, () => window.__g.runner.arsenal().shield === 0 && !window.__g.runner.arsenal().shown, null, 6);
+  check(ok(shOff), 'F3: щит гаснет сам через 5 с', `ещё ${shOff} с`);
+  // fly agaric spells: the lanes, the keys, the speed and the letters stay as they are
+  const spells = await page.evaluate(() => {
+    const g = window.__g, r = g.runner, out = {};
+    for (const k of ['spots', 'hiccup', 'bighead']) {
+      while (r.lane !== 0) { r.move(-Math.sign(r.lane)); g.adv(.3); }
+      r.cast(k); g.adv(.4);
+      const a = r.arsenal(), sp = r.speed, l0 = r.lane;
+      const s0 = r.objects.filter(o => o.s < -5).map(o => o.s);   // rows on the way: they must move on at the same pace
+      const moved = r.move(1); g.adv(r.cfg.laneTime + .05);
+      const x = r.x, l1 = r.lane;
+      const dS = sp * (r.cfg.laneTime + .05), row2 = !s0.length || s0.some(a => r.objects.some(o => Math.abs(o.s - (a + dS)) < .02));
+      const left = r.move(-1); g.adv(r.cfg.laneTime + .05);
+      out[k] = { spell: a.spell, spots: a.spots, head: a.head, moved, lane: [l0, l1, r.lane], x: +x.toFixed(3), laneX: l1 * r.cfg.laneW, left, speed: [sp, r.speed], rowsKeepPace: row2,
+        occ: k === 'bighead' ? r.occlusion() : null };
+      g.adv(3);
+      out[k].after = { spell: r.arsenal().spell, spots: r.arsenal().spots, head: r.arsenal().head };
+    }
+    return out;
+  });
+  check(spells.spots.spell === 'spots' && spells.spots.spots && spells.hiccup.spell === 'hiccup' && spells.bighead.spell === 'bighead' && spells.bighead.head > 1.2,
+    'F3: мухомор — пятнышки, икота, большая голова', JSON.stringify(Object.fromEntries(Object.entries(spells).map(([k, v]) => [k, { spell: v.spell, spots: v.spots, head: v.head }]))));
+  check(Object.values(spells).every(v => v.moved && v.left && v.lane[1] === v.lane[0] + 1 && v.lane[2] === v.lane[0] && Math.abs(v.x - v.laneX) < 1e-3 && v.speed[0] === v.speed[1] && v.rowsKeepPace),
+    'F3: мухомор не меняет управление: одно нажатие — одна полоса в ту же сторону, скорость та же', JSON.stringify(Object.fromEntries(Object.entries(spells).map(([k, v]) => [k, { lane: v.lane, x: v.x, speed: v.speed, moved: v.moved, left: v.left, pace: v.rowsKeepPace }]))));
+  check(spells.bighead.occ && spells.bighead.occ.clear >= 3, 'F3: с большой головой ряд в средней полосе виден ≥ 3 с (буквы не спрятаны)', JSON.stringify(spells.bighead.occ));
+  check(Object.values(spells).every(v => !v.after.spell && !v.after.spots && v.after.head === 1), 'F3: через 3 с мухомор проходит', JSON.stringify(Object.values(spells).map(v => v.after)));
+  // the shot: a pot and a fly agaric on their way, the rider spotted, under the shield
+  await page.evaluate(() => {
+    const g = window.__g, r = g.runner;
+    while (r.lane !== 0) { r.move(-Math.sign(r.lane)); g.adv(.3); }
+    r.put('feather', 1, .5);
+    for (let i = 0; i < 80 && !r.arsenal().shield; i++) g.adv(.05);
+    r.put('pot', 0, 1.4);
+    for (let i = 0; i < 60 && r.objects.some(o => o.kind === 'pot' && o.s < -20); i++) g.adv(.05);
+    r.put('shroom', 2, 1.6);
+    for (let i = 0; i < 60 && r.objects.some(o => o.kind === 'pot' && o.s < -11); i++) g.adv(.05);
+    r.cast('spots'); g.adv(.3);
+  });
+  await shot(page, 'f3-arsenal.png', 'полёт: котелок, мухомор, пятнистый герой под щитом');
+  await page.evaluate(() => window.__g.runner.closeup('hero'));
+  await shot(page, 'f3-spots.png', 'крупно: герой в пятнышках под щитом');
+  await page.evaluate(() => window.__g.runner.closeup(null));
+  // no hearts left: the round ends softly, with the usual result
+  await page.evaluate(() => { const g = window.__g, r = g.runner; for (let i = 0; i < 140; i++) g.adv(.05); r.hearts = 1; window.__restFrom = window.__spoken.length; });
+  const rest = await flyThing('pot');
+  const restEnd = await page.evaluate(() => ({ phase: window.__g.runner.phase, why: window.__g.runner.arsenal().endWhy, rest: document.querySelector('#runEndRest').hidden ? null : document.querySelector('#runEndRest').textContent,
+    total: document.querySelector('#runEndTxt').textContent, letters: window.__g.runner.letters, panel: !document.querySelector('#runEnd').hidden, all: document.querySelector('#runEnd').textContent }));
+  check(!!rest && rest.after === 0 && restEnd.phase === 'end' && restEnd.why === 'rest' && restEnd.panel, 'F3: 0 сердечек — раунд закончился', JSON.stringify({ rest, restEnd }));
+  check(restEnd.rest === 'Полетали! Отдохнём!' && restEnd.total === `Поймано букв: ${restEnd.letters}` && !/проигр/i.test(restEnd.all), 'F3: мягкий конец «Полетали! Отдохнём!», итог букв как обычно', JSON.stringify(restEnd));
+  const sayEndF3 = n => cat.ru.C['end.' + (!n ? 'none' : n > 20 ? 'many' : n)];
+  check(await heard([cat.ru.C.rest, sayEndF3(restEnd.letters)], await page.evaluate(() => window.__restFrom)), `F3: голос «${cat.ru.C.rest}» … «${sayEndF3(restEnd.letters)}»`,
+    JSON.stringify(await spokenFrom(await page.evaluate(() => window.__restFrom))));
+  await page.evaluate(k => { const r = window.__g.runner; r.cfg.round = 60; r.cfg.arsenal.on = true; r.taskCfg.decoys = k; }, keepDecoysF3);
+  await page.waitForTimeout(600);   // the result panel's CSS, for the shot
+  await shot(page, 'f3-rest.png', 'мягкий конец раунда по сердечкам');
+  await page.click('#runNext');
+  must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'F3: «Дальше» вернул на остров');
+  }
   // V1: skyTale at «Красиво» (with bloom), every view: the lane ribbons stand out from the ground beside the track,
   // a star on its way from the chaser to the rider stays readable (its dark outline or its gold against what is
   // behind it), and seen from behind the broom keeps off the bottom edge. Contrast is the WCAG luminance ratio

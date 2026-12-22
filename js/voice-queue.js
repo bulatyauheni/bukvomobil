@@ -5,6 +5,7 @@
 //     before it (the letter and its word: "И!" … "Как индюк!");
 //   - stale phrases are thrown away: push(…, {replace:true}) drops everything still waiting (the part being
 //     spoken finishes), and a part with ok() is skipped if ok() is false when its turn comes.
+//   - F3: a part with keep:true (a short exclamation like "Boom!") survives a replace; its ok() still drops it when late.
 //
 // createVoiceQueue(ctx): ctx.speak(text, rate, done, part) starts one utterance and calls done() once when it ends
 // (or fails); ctx.now() → seconds; ctx.setTimeout / ctx.clearTimeout (optional, T1: the test's virtual clock;
@@ -59,7 +60,7 @@ export function createVoiceQueue(ctx){
   }
   function push(parts,o={}){
     log.push({t:+ctx.now().toFixed(2),texts:parts.map(p=>p.text),replace:!!o.replace});if(log.length>60)log.shift();
-    if(o.replace)q=[];
+    if(o.replace)q=q.filter(p=>p.keep&&(!p.ok||p.ok()));
     parts.forEach((p,i)=>q.push({...p,wait:i===0?C.gap:(p.pause??C.inPause)}));
     pump();
   }
