@@ -1,0 +1,1646 @@
+{
+ "ru": {
+  "letter.Б": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.36,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.02,
+   "clip": 0,
+   "end": 0.005
+  },
+  "letter.Т": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.24,
+   "lead": 0,
+   "tail": 0.11,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "letter.К": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.24,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "letter.М": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.16,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Ц": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.74,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.46,
+   "clip": 0,
+   "end": 0.019
+  },
+  "like.М": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.07,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.48,
+   "clip": 0,
+   "end": 0.02
+  },
+  "oops": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.49,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "letter.Й": {
+   "takes": 3,
+   "warn": [],
+   "raw": 0.43,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.08,
+   "clip": 0,
+   "end": 0.015
+  },
+  "got.2": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.56,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.02,
+   "clip": 0,
+   "end": 0.012
+  },
+  "end.5": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.78,
+   "lead": 0.02,
+   "tail": 0.08,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Щ": {
+   "takes": 4,
+   "warn": [],
+   "raw": 0.97,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.02,
+   "clip": 0,
+   "end": 0.029
+  },
+  "letter.А": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.88,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.012
+  },
+  "letter.Ъ": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.88,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.А": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.28,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.01
+  },
+  "word.М": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.27,
+   "lead": 0,
+   "tail": 0.36,
+   "gap": 0.06,
+   "clip": 0,
+   "end": 0.007
+  },
+  "praise.0": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.2,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.1,
+   "clip": 0,
+   "end": 0.025
+  },
+  "hello": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.96,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.34,
+   "clip": 0,
+   "end": 0.007
+  },
+  "win.2": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.47,
+   "lead": 0.01,
+   "tail": 0.05,
+   "gap": 0.47,
+   "clip": 0,
+   "end": 0.004
+  },
+  "digit.5": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.12,
+   "lead": 0.01,
+   "tail": 0.46,
+   "gap": 0.14,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.1": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.14,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.56,
+   "clip": 0,
+   "end": 0.014
+  },
+  "letter.Ш": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.73,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.037
+  },
+  "letter.В": {
+   "takes": 3,
+   "warn": [],
+   "raw": 0.56,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Г": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.49,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.01
+  },
+  "letter.Ж": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.13,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.01
+  },
+  "letter.Е": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.28,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "letter.З": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.36,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.025
+  },
+  "letter.И": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.97,
+   "lead": 0,
+   "tail": 0.11,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.01
+  },
+  "letter.Ё": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.86,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.012
+  },
+  "letter.Л": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.35,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "letter.Н": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.69,
+   "lead": 0.03,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.О": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.57,
+   "lead": 0,
+   "tail": 0.57,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Р": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.33,
+   "lead": 0,
+   "tail": 0.22,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Д": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.32,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.005
+  },
+  "letter.У": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.01,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.03
+  },
+  "letter.Х": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.74,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.014
+  },
+  "letter.Ч": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.25,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.036
+  },
+  "letter.Ы": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.76,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.005
+  },
+  "letter.Ь": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.21,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.47,
+   "clip": 0,
+   "end": 0.01
+  },
+  "letter.Э": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.44,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Ю": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.53,
+   "lead": 0,
+   "tail": 0.08,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "letter.Я": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.08,
+   "lead": 0,
+   "tail": 0.54,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.008
+  },
+  "letter.П": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.16,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.013
+  },
+  "like.А": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.59,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.45,
+   "clip": 0,
+   "end": 0.011
+  },
+  "like.Б": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.94,
+   "lead": 0,
+   "tail": 0.09,
+   "gap": 0.18,
+   "clip": 0,
+   "end": 0.008
+  },
+  "like.В": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.8,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.26,
+   "clip": 0,
+   "end": 0.023
+  },
+  "like.Г": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.12,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.33,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.Д": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.9,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.34,
+   "clip": 0,
+   "end": 0.005
+  },
+  "like.Е": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2,
+   "lead": 0,
+   "tail": 0.07,
+   "gap": 0.46,
+   "clip": 0,
+   "end": 0.007
+  },
+  "like.Ё": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.3,
+   "lead": 0.1,
+   "tail": 0.03,
+   "gap": 0.44,
+   "clip": 0,
+   "end": 0.01
+  },
+  "like.Ж": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0.43,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.З": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.46,
+   "lead": 0.34,
+   "tail": 0.03,
+   "gap": 0.42,
+   "clip": 0,
+   "end": 0.008
+  },
+  "like.И": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.34,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.45,
+   "clip": 0,
+   "end": 0.017
+  },
+  "letter.С": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.75,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.05
+  },
+  "like.Й": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.1,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.28,
+   "clip": 0,
+   "end": 0.01
+  },
+  "like.К": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.04,
+   "lead": 0.07,
+   "tail": 0.01,
+   "gap": 0.55,
+   "clip": 0,
+   "end": 0.015
+  },
+  "like.Л": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.4,
+   "lead": 0,
+   "tail": 0.11,
+   "gap": 0.48,
+   "clip": 0,
+   "end": 0.011
+  },
+  "like.Н": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.62,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.43,
+   "clip": 0,
+   "end": 0.025
+  },
+  "like.О": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.17,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.34,
+   "clip": 0,
+   "end": 0.042
+  },
+  "like.П": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.09,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.26,
+   "clip": 0,
+   "end": 0.007
+  },
+  "like.Р": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.28,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.36,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.С": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.94,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.27,
+   "clip": 0,
+   "end": 0.014
+  },
+  "like.Т": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.74,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.34,
+   "clip": 0,
+   "end": 0.01
+  },
+  "like.У": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.94,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.61,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.Ф": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.46,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.57,
+   "clip": 0,
+   "end": 0.013
+  },
+  "like.Х": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.1,
+   "lead": 0,
+   "tail": 0.17,
+   "gap": 0.38,
+   "clip": 0,
+   "end": 0.007
+  },
+  "like.Ц": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.16,
+   "lead": 0,
+   "tail": 0.13,
+   "gap": 0.34,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.Ч": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.19,
+   "lead": 0.01,
+   "tail": 0.06,
+   "gap": 0.4,
+   "clip": 0,
+   "end": 0.004
+  },
+  "like.Ш": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.99,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.44,
+   "clip": 0,
+   "end": 0.019
+  },
+  "like.Щ": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.16,
+   "lead": 0,
+   "tail": 0.29,
+   "gap": 0.33,
+   "clip": 0,
+   "end": 0.007
+  },
+  "like.Ы": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.09,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.4,
+   "clip": 0,
+   "end": 0.009
+  },
+  "like.Ь": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.35,
+   "lead": 0,
+   "tail": 0.36,
+   "gap": 0.56,
+   "clip": 0,
+   "end": 0.014
+  },
+  "like.Э": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.62,
+   "lead": 0,
+   "tail": 0.09,
+   "gap": 0.43,
+   "clip": 0,
+   "end": 0.006
+  },
+  "like.Ю": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.46,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.007
+  },
+  "like.Я": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.26,
+   "lead": 0,
+   "tail": 0.2,
+   "gap": 0.31,
+   "clip": 0,
+   "end": 0.003
+  },
+  "letter.Ф": {
+   "takes": 4,
+   "warn": [
+    "heard [fə]"
+   ],
+   "raw": 0.63,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.014
+  },
+  "new.letter": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.6,
+   "lead": 0.02,
+   "tail": 0.3,
+   "gap": 0.05,
+   "clip": 0,
+   "end": 0.005
+  },
+  "start": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.69,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.015
+  },
+  "hint.left": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.87,
+   "lead": 0.02,
+   "tail": 0.04,
+   "gap": 0.41,
+   "clip": 0,
+   "end": 0.005
+  },
+  "hint.right": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.36,
+   "lead": 0,
+   "tail": 0.31,
+   "gap": 0.52,
+   "clip": 0,
+   "end": 0.004
+  },
+  "like.Ъ": {
+   "takes": 2,
+   "warn": [],
+   "raw": 2.48,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.56,
+   "clip": 0,
+   "end": 0.013
+  },
+  "praise.1": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.97,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.07,
+   "clip": 0,
+   "end": 0.012
+  },
+  "praise.2": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.86,
+   "lead": 0.01,
+   "tail": 0.03,
+   "gap": 0.07,
+   "clip": 0,
+   "end": 0.011
+  },
+  "praise.3": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.02,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "praise.4": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.77,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.012
+  },
+  "word.Б": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.46,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.014
+  },
+  "word.В": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.52,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.015
+  },
+  "word.Г": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.81,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.19,
+   "clip": 0,
+   "end": 0.008
+  },
+  "word.Д": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.99,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.01
+  },
+  "word.Е": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.07,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.Ё": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.2,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.1,
+   "clip": 0,
+   "end": 0.011
+  },
+  "station.yaga": {
+   "takes": 2,
+   "warn": [],
+   "raw": 4.33,
+   "lead": 0,
+   "tail": 0.18,
+   "gap": 0.54,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.Ж": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.97,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.13,
+   "clip": 0,
+   "end": 0.012
+  },
+  "word.З": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.86,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.005
+  },
+  "word.И": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.44,
+   "lead": 0,
+   "tail": 0.09,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.004
+  },
+  "word.Й": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.96,
+   "lead": 0.02,
+   "tail": 0.03,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.004
+  },
+  "word.К": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.09,
+   "lead": 0.3,
+   "tail": 0.33,
+   "gap": 0.11,
+   "clip": 0,
+   "end": 0.004
+  },
+  "word.Л": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.78,
+   "lead": 0,
+   "tail": 0.1,
+   "gap": 0.02,
+   "clip": 0,
+   "end": 0.004
+  },
+  "word.Н": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.33,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.02,
+   "clip": 0,
+   "end": 0.009
+  },
+  "word.О": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.57,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.13,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.П": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.2,
+   "lead": 0.19,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "word.Р": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.41,
+   "lead": 0,
+   "tail": 0.18,
+   "gap": 0.12,
+   "clip": 0,
+   "end": 0.005
+  },
+  "word.С": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.33,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.013
+  },
+  "word.Т": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.04,
+   "lead": 0,
+   "tail": 0.09,
+   "gap": 0.05,
+   "clip": 0,
+   "end": 0.005
+  },
+  "word.У": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.21,
+   "lead": 0,
+   "tail": 0.49,
+   "gap": 0.08,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.Ф": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.69,
+   "lead": 0.02,
+   "tail": 0.03,
+   "gap": 0.12,
+   "clip": 0,
+   "end": 0.007
+  },
+  "word.Х": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.19,
+   "lead": 0.09,
+   "tail": 0.27,
+   "gap": 0.11,
+   "clip": 0,
+   "end": 0.005
+  },
+  "word.Ц": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.48,
+   "lead": 0.02,
+   "tail": 0.03,
+   "gap": 0.26,
+   "clip": 0,
+   "end": 0.006
+  },
+  "word.Ч": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.8,
+   "lead": 0.07,
+   "tail": 0.02,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.008
+  },
+  "word.Ш": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.91,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.014
+  },
+  "word.Щ": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.2,
+   "lead": 0.01,
+   "tail": 0.03,
+   "gap": 0.14,
+   "clip": 0,
+   "end": 0.007
+  },
+  "word.Э": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.69,
+   "lead": 0.01,
+   "tail": 0.38,
+   "gap": 0.1,
+   "clip": 0,
+   "end": 0.007
+  },
+  "word.Ю": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.12,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.007
+  },
+  "word.Я": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.43,
+   "lead": 0.03,
+   "tail": 0.41,
+   "gap": 0.08,
+   "clip": 0,
+   "end": 0.003
+  },
+  "end.none": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.19,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.45,
+   "clip": 0,
+   "end": 0.01
+  },
+  "end.4": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.49,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.5,
+   "clip": 0,
+   "end": 0.007
+  },
+  "end.6": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.51,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.28,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.9": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.73,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0.44,
+   "clip": 0,
+   "end": 0.007
+  },
+  "end.10": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.2,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.43,
+   "clip": 0,
+   "end": 0.008
+  },
+  "end.11": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.7,
+   "lead": 0.01,
+   "tail": 0.09,
+   "gap": 0.67,
+   "clip": 0,
+   "end": 0.004
+  },
+  "end.12": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.65,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0.46,
+   "clip": 0,
+   "end": 0.004
+  },
+  "end.14": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.87,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.63,
+   "clip": 0,
+   "end": 0.016
+  },
+  "end.2": {
+   "takes": 2,
+   "warn": [],
+   "raw": 2.56,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.41,
+   "clip": 0,
+   "end": 0.008
+  },
+  "end.3": {
+   "takes": 2,
+   "warn": [],
+   "raw": 3.07,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.01
+  },
+  "end.15": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.4,
+   "lead": 0.01,
+   "tail": 0.02,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.01
+  },
+  "end.16": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.85,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.61,
+   "clip": 0,
+   "end": 0.016
+  },
+  "end.8": {
+   "takes": 2,
+   "warn": [],
+   "raw": 3.25,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.32,
+   "clip": 0,
+   "end": 0.008
+  },
+  "end.7": {
+   "takes": 2,
+   "warn": [],
+   "raw": 3.19,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.33,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.17": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.76,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.18": {
+   "takes": 1,
+   "warn": [],
+   "raw": 4,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.46,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.19": {
+   "takes": 1,
+   "warn": [],
+   "raw": 4.31,
+   "lead": 0.33,
+   "tail": 0.05,
+   "gap": 0.42,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.13": {
+   "takes": 1,
+   "warn": [
+    "too long for the text"
+   ],
+   "raw": 4.67,
+   "lead": 0.18,
+   "tail": 0.02,
+   "gap": 0.29,
+   "clip": 0,
+   "end": 0.01
+  },
+  "ammo.empty": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.26,
+   "lead": 0.01,
+   "tail": 0.24,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.004
+  },
+  "place.castle": {
+   "takes": 1,
+   "warn": [
+    "too long for the text"
+   ],
+   "raw": 3.03,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.012
+  },
+  "end.20": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.71,
+   "lead": 0,
+   "tail": 0.08,
+   "gap": 0.31,
+   "clip": 0,
+   "end": 0.006
+  },
+  "end.many": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.02,
+   "lead": 0,
+   "tail": 0.15,
+   "gap": 0.54,
+   "clip": 0,
+   "end": 0.007
+  },
+  "power.turbo": {
+   "takes": 1,
+   "warn": [],
+   "raw": 4.99,
+   "lead": 0,
+   "tail": 0.22,
+   "gap": 0.68,
+   "clip": 0,
+   "end": 0.005
+  },
+  "power.rapid": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.21,
+   "lead": 0,
+   "tail": 0.07,
+   "gap": 0.63,
+   "clip": 0,
+   "end": 0.01
+  },
+  "power.repair": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.21,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.15,
+   "clip": 0,
+   "end": 0.015
+  },
+  "place.vampire": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.36,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.37,
+   "clip": 0,
+   "end": 0.006
+  },
+  "place.ginger": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.83,
+   "lead": 0,
+   "tail": 0.11,
+   "gap": 0.2,
+   "clip": 0,
+   "end": 0.004
+  },
+  "place.mill": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.71,
+   "lead": 0,
+   "tail": 0.43,
+   "gap": 0.11,
+   "clip": 0,
+   "end": 0.003
+  },
+  "place.light": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.5,
+   "lead": 0,
+   "tail": 0.4,
+   "gap": 0.12,
+   "clip": 0,
+   "end": 0.005
+  },
+  "place.park": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.76,
+   "lead": 0.01,
+   "tail": 0.04,
+   "gap": 0.52,
+   "clip": 0,
+   "end": 0.007
+  },
+  "win.me": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.74,
+   "lead": 0.01,
+   "tail": 0.04,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.007
+  },
+  "car.broken": {
+   "takes": 2,
+   "warn": [],
+   "raw": 5.1,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.6,
+   "clip": 0,
+   "end": 0.005
+  },
+  "win.someone": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.42,
+   "lead": 0,
+   "tail": 0.05,
+   "gap": 0.42,
+   "clip": 0,
+   "end": 0.005
+  },
+  "win.1": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.82,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.45,
+   "clip": 0,
+   "end": 0.012
+  },
+  "got.someone": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.24,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.04,
+   "clip": 0,
+   "end": 0.008
+  },
+  "place.swamp": {
+   "takes": 2,
+   "warn": [],
+   "raw": 3.77,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.36,
+   "clip": 0,
+   "end": 0.007
+  },
+  "digit.0": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.31,
+   "lead": 0,
+   "tail": 0.22,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.007
+  },
+  "digit.1": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.77,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.008
+  },
+  "digit.2": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.56,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.023
+  },
+  "power.shield": {
+   "takes": 3,
+   "warn": [],
+   "raw": 4.03,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.48,
+   "clip": 0,
+   "end": 0.009
+  },
+  "digit.3": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.5,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0,
+   "clip": 0,
+   "end": 0.004
+  },
+  "digit.4": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.03,
+   "lead": 0.01,
+   "tail": 0.02,
+   "gap": 0.28,
+   "clip": 0,
+   "end": 0.01
+  },
+  "digit.6": {
+   "takes": 1,
+   "warn": [],
+   "raw": 0.92,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.019
+  },
+  "win.3": {
+   "takes": 2,
+   "warn": [],
+   "raw": 1.85,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0.62,
+   "clip": 0,
+   "end": 0.004
+  },
+  "digit.8": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.18,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.03,
+   "clip": 0,
+   "end": 0.02
+  },
+  "digit.9": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.13,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.017
+  },
+  "digit.7": {
+   "takes": 2,
+   "warn": [],
+   "raw": 0.95,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.01,
+   "clip": 0,
+   "end": 0.01
+  },
+  "got.1": {
+   "takes": 4,
+   "warn": [
+    "too long for the text"
+   ],
+   "raw": 2.49,
+   "lead": 0.01,
+   "tail": 0.06,
+   "gap": 0.23,
+   "clip": 0,
+   "end": 0.005
+  },
+  "code.prefix": {
+   "takes": 4,
+   "warn": [
+    "heard «Ход игры»"
+   ],
+   "raw": 1.87,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.63,
+   "clip": 0,
+   "end": 0.017
+  },
+  "got.3": {
+   "takes": 4,
+   "warn": [
+    "heard «Тр, тр. Нашёл?»"
+   ],
+   "raw": 2.11,
+   "lead": 0,
+   "tail": 0.11,
+   "gap": 0.55,
+   "clip": 0,
+   "end": 0.004
+  }
+ }
+}

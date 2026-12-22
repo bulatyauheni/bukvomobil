@@ -10,7 +10,7 @@
 // It is a station mode: {start(opts, done), stop(), update(dt), render()} — see js/stations.js.
 // While it runs, the island is paused and this module draws its own scene with the shared renderer.
 //
-// ctx: THREE, renderer, say(id, params, opts) (js/phrases.js), hush() (drop what waits to be said), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
+// ctx: THREE, renderer, say(id, params, opts) (js/phrases.js), hush() (drop what waits to be said), voiceLeft() (s until the voice is free), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
 // theme ('sky'|'skyTale', V1).
 // opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_next, run_left, run_right,
 // run_ask. What the voice says is in the catalogue (js/phrases.js), not in T.
@@ -28,7 +28,7 @@ import {createLetterTasks,TASK_CFG} from './runner-letters.js?v=dev';
 export const RUNNER_CFG={
   speed:16,          // m/s, constant for the whole round
   rowGap:13,         // metres between rows (0.8 s at speed)
-  rowGapK:2,         // F2: rows twice as far apart (1.6 s): a task row every 2nd row comes every ~3.2 s
+  rowGapK:2,         // F2: rows twice as far apart (1.6 s): every 2nd row is kept empty for a task (S2.3: the voice sets the pace)
   // A row counts as visible once it is on screen and the fog hides less than VIS of it; from there to the
   // rider takes lead() seconds. Must stay ≥ minLead (a console warning otherwise).
   minLead:3,
@@ -266,7 +266,8 @@ export function createRunner(ctx){
     if(n===2){const skip=Math.floor(rnd()*C.lanes);for(let k=0;k<C.lanes;k++)if(k!==skip)out.push(k)}
     return out;
   }
-  /* F2: every 2nd row (counted as rows come to life) is a task row; the others may hold a bonus star */
+  /* F2: every 2nd row (counted as rows come to life) flies in empty, for a task; the others may hold a bonus star.
+     S2.3: which row gets the letters and when, the voice decides (runner-letters.js) */
   function fillRow(r){
     r.task=false;
     if(tasks&&seq++%2===0){tasks.row(r);return}
@@ -380,7 +381,8 @@ export function createRunner(ctx){
     tasks=null;
     if(lesson){
       const before=lesson.begin();      // F2b: flights before this one (0: the child's first flight)
-      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson));
+      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),
+        ahead:()=>rows.filter(r=>r.live&&r.s<0).sort((a,b)=>b.s-a.s),lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson));
       tasks.reset({first:before===0});
       try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
     }

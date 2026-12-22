@@ -1,14 +1,16 @@
 // S2.0: the phrase catalogue. Everything the game says aloud is built from phrases/ru.json and phrases/en.json
-// (id → text), so the set is finite and can be recorded as audio files. Texts on screen stay in T (index.html).
+// (id → text), so the set is finite and is recorded as audio files (S2.3: audio/<lang>/<id>.mp3, tools/tts.mjs).
+// Texts on screen stay in T (index.html).
 //
-// A catalogue entry is a chunk: one future recording. A line is what the game says at one moment: an array of
-// utterances for the voice queue, each made of one or more chunks said in one breath ("Как в слове" + "мяч!").
-//   letter.<X>  the letter alone ("Эм!")        word.<X>  its anchor word     anchor.prefix  "Как в слове"
-//   num.1…20 + letters.one|few|many             the flight's result           digit.0…9      the game code
+// A catalogue entry is a chunk: one recording. A line is what the game says at one moment: an array of utterances for
+// the voice queue. S2.3: an utterance is one whole phrase, glued recordings sound torn; only the game code is a chain.
+//   letter.<X>  the letter alone (ru consonants: the sound, "Ммм!")   word.<X>  its anchor word   like.<X>  "Как в слове мяч!"
+//   end.1…20    the flight's result ("Молодец! Пять букв!")           got.<bot>, win.<bot>        code.prefix + digit.0…9
 // Rule (a playtest, F2b): the letter is always an utterance of its own, slower, and never comes after its word.
 // Names typed by players are never said (an endless set, and not ours to say); robots have names in the catalogue.
 //
-// createPhrases(ctx): ctx.queue (js/voice-queue.js), ctx.lang getter, ctx.alpha(lg) → the alphabet, ctx.onError(msg).
+// createPhrases(ctx): ctx.queue (js/voice-queue.js), ctx.lang getter, ctx.alpha(lg) → the alphabet, ctx.onError(msg),
+// ctx.voice (optional) — a promise: the list of recordings is here (or failed), the first line waits for it.
 //   say(id, params, {replace, ok}) — id: a line of LINES or a plain chunk id. replace drops what still waits in
 //       the queue (the phrase being said always ends); ok() is checked when the queue gets to it.
 //   said(part) — called by the queue's speak: logs what was really said ({lg, ids, text}), for the test.
@@ -20,13 +22,10 @@ export const LANGS=['ru','en'];
 export const NUM_MAX=20;        // the biggest number with a recording; a longer catch is "Много букв!"
 const PRAISE=5,BOTS=3,PLACES=['castle','vampire','swamp','ginger','mill','light','park'],POWERS=['shield','turbo','rapid','repair'];
 
-// which form of "letter" goes with n ≤ NUM_MAX: 1 буква, 2–4 буквы, 5–20 букв (in English both plurals are "letters")
-export const form=n=>n===1?'one':n<=4?'few':'many';
-
 const V=VOICE_CFG;
 const one=(...ids)=>({ids});                                                   // one utterance
 const letter=d=>({ids:['letter.'+d[0]],rate:V.letterRate,pause:V.gap});        // the letter alone, slower
-const like=d=>one('anchor.prefix','word.'+d[0]);
+const like=d=>one('like.'+d[0]);
 const ask=d=>[letter(d),like(d)];
 
 /* id → (params) → utterances. d: an alphabet entry [glyph, name, word, picture, inside-the-word] */
@@ -39,10 +38,10 @@ const LINES={
   // a letter was hit on the island; the anchor word alone, or "Как в слове" when the letter is inside it (Ъ, Ы, Ь, X)
   free:({d})=>[letter(d),d[4]?like(d):one('word.'+d[0])],
   found:({d,praise=0})=>[...LINES.free({d}),one('praise.'+praise)],
-  got:({d,bot=0})=>[...LINES.free({d}),bot?one('bot.'+bot,'got.suffix'):one('got.someone')],   // race: somebody else
-  win:({me,bot=0})=>[me?one('win.me'):bot?one('win.prefix','bot.'+bot):one('win.someone')],
-  end:({n})=>[!n?one('end.none'):n>NUM_MAX?one('praise.0','end.many'):one('praise.0','num.'+n,'letters.'+form(n))],
-  power:({k})=>[k==='repair'?one('power.repair'):one('power.'+k,'power.press')],
+  got:({d,bot=0})=>[...LINES.free({d}),one('got.'+(bot||'someone'))],   // race: somebody else
+  win:({me,bot=0})=>[one('win.'+(me?'me':bot||'someone'))],
+  end:({n})=>[one('end.'+(!n?'none':n>NUM_MAX?'many':n))],
+  power:({k})=>[one('power.'+k)],
   place:({id})=>[one('place.'+id)],
   code:({code})=>[one('code.prefix',...String(code).split('').map(c=>'digit.'+c))],
 };
@@ -93,7 +92,7 @@ export function createPhrases(ctx){
     const file=async lg=>{const r=await fetch(`./phrases/${lg}.json?v=dev`);if(!r.ok)throw new Error(`${lg}.json: ${r.status}`);return r.json()};
     for(let n=0;;n++){
       try{
-        const F=await Promise.all(LANGS.map(file));
+        const F=await Promise.all(LANGS.map(file));await ctx.voice;
         LANGS.forEach((lg,i)=>cat[lg]=F[i]);ready=true;
         if(early){const e=early;early=null;say(...e)}
         return;

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<!-- S2.3: listen to every recorded phrase and mark the bad ones. Not published. Run a static server from the repo root:
+     python3 -m http.server 8765   →   http://localhost:8765/tools/review.html -->
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Голос Lumi: проверка</title>
+<style>
+body{font:16px/1.4 system-ui,sans-serif;margin:0;color:#1c2430;background:#f4f6f9}
+header,footer{position:sticky;background:#fff;padding:12px 20px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+header{top:0;border-bottom:1px solid #d5dbe3}footer{bottom:0;border-top:1px solid #d5dbe3}
+h1{font-size:18px;margin:0 8px 0 0}button,select{font:inherit;padding:6px 12px;border:1px solid #b9c2ce;border-radius:8px;background:#fff;cursor:pointer}
+button[aria-pressed=true]{background:#1d5fd1;color:#fff;border-color:#1d5fd1}
+table{border-collapse:collapse;margin:8px 20px 20px;background:#fff}td{padding:5px 12px;border-bottom:1px solid #e6eaf0}
+tr.now{background:#dce9ff}tr.redo{background:#ffe3df}.id,.dur{color:#5a6675;font-size:14px}.warn{color:#a33a00;font-size:14px}
+code{flex:1 1 300px;background:#f4f6f9;padding:6px 10px;border-radius:6px;overflow-wrap:anywhere;user-select:all}label{cursor:pointer}
+</style>
+<header><h1>Голос Lumi</h1>
+<button data-lg="ru">Русский</button><button data-lg="en">English</button>
+<button id="all">▶ Играть всё подряд</button>
+<button id="sus">Только подозрительные</button><span id="info"></span>
+<span class="id">пробел: пауза · R: отметить играющую · ↑ ↓: соседняя</span></header>
+<table><tbody id="rows"></tbody></table>
+<footer><code id="cmd"></code><button id="copy">Скопировать</button><button id="clear">Снять отметки</button></footer>
+<script type="module">
+const $=s=>document.querySelector(s),KEY='lumi-review',au=new Audio();
+const get=async u=>{const r=await fetch(u,{cache:'no-store'});return r.ok?r.json():{}};
+const D={},report=await get('tts-report.json');
+for(const lg of ['ru','en'])D[lg]={cat:await get(`../phrases/${lg}.json`),man:await get(`../audio/${lg}/manifest.json`),rep:report[lg]||{}};
+let marks={};try{marks=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+let lg='ru',only=false,chain=false,cur=null;
+// a mark belongs to the take that was heard: once the phrase is recorded again, it is gone
+const v=id=>D[lg].man[id]?.v||'none',key=id=>lg+'/'+id,marked=id=>marks[key(id)]===v(id);
+const ids=()=>Object.keys(D[lg].cat).filter(id=>!only||!D[lg].man[id]||D[lg].rep[id]?.warn?.length||marked(id));
+function cmd(){
+  const L=Object.keys(D[lg].cat).filter(marked);
+  $('#cmd').textContent=L.length?`node tools/tts.mjs --lang ${lg} --only ${L.map(i=>i.includes("'")?`"${i}"`:i).join(',')}`:'Отметьте плохие фразы — здесь появится команда';
+  $('#info').textContent=`фраз ${Object.keys(D[lg].cat).length}, подозрительных ${Object.values(D[lg].rep).filter(r=>r.warn?.length).length}, отмечено ${L.length}`;
+}
+function draw(){
+  document.querySelectorAll('[data-lg]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lg===lg));$('#sus').setAttribute('aria-pressed',only);
+  $('#rows').replaceChildren(...ids().map(id=>{
+    const m=D[lg].man[id],tr=document.createElement('tr'),td=(t,c)=>{const e=document.createElement('td');e.textContent=t;if(c)e.className=c;tr.append(e);return e};
+    tr.dataset.id=id;tr.classList.toggle('redo',marked(id));tr.classList.toggle('now',id===cur);
+    const b=document.createElement('button');b.textContent='▶ послушать';b.disabled=!m;b.onclick=()=>{chain=false;play(id)};td('').append(b);
+    td(D[lg].cat[id]);td(id,'id');td(m?m.dur+' с':'нет файла','dur');
+    const l=document.createElement('label'),c=document.createElement('input');c.type='checkbox';c.checked=marked(id);c.onchange=()=>mark(id,c.checked);l.append(c,' перегенерировать');td('').append(l);
+    td((D[lg].rep[id]?.warn||[]).join('; '),'warn');return tr}));
+  cmd();
+}
+const row=id=>[...$('#rows').children].find(r=>r.dataset.id===id);
+function mark(id,on){if(on)marks[key(id)]=v(id);else delete marks[key(id)];localStorage.setItem(KEY,JSON.stringify(marks));const r=row(id);if(r){r.classList.toggle('redo',on);r.querySelector('input').checked=on}cmd()}
+function play(id){
+  const m=D[lg].man[id];row(cur)?.classList.remove('now');cur=id;const r=row(id);r?.classList.add('now');r?.scrollIntoView({block:'nearest'});
+  if(!m){if(chain)step(1);return}
+  au.src=`../audio/${lg}/${encodeURIComponent(m.file)}?h=${m.v}`;au.play().catch(()=>{});
+}
+function step(d){const L=ids(),i=L.indexOf(cur)+d;if(i>=0&&i<L.length)play(L[i]);else chain=false}
+au.onended=()=>{if(chain)setTimeout(()=>chain&&step(1),350)};
+$('#all').onclick=()=>{chain=true;const L=ids();if(L.length)play(L.includes(cur)&&cur!==L[L.length-1]?cur:L[0])};
+$('#sus').onclick=()=>{only=!only;draw()};
+document.querySelectorAll('[data-lg]').forEach(b=>b.onclick=()=>{lg=b.dataset.lg;cur=null;chain=false;au.pause();draw()});
+$('#clear').onclick=()=>{for(const id of Object.keys(D[lg].cat))delete marks[key(id)];localStorage.setItem(KEY,JSON.stringify(marks));draw()};
+$('#copy').onclick=()=>navigator.clipboard.writeText($('#cmd').textContent);
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();au.paused?au.play().catch(()=>{}):au.pause()}
+  else if(e.code==='KeyR'&&cur&&!e.metaKey&&!e.ctrlKey)mark(cur,!marked(cur));
+  else if(e.code==='ArrowDown'||e.code==='ArrowUp'){e.preventDefault();step(e.code==='ArrowDown'?1:-1)}
+});
+draw();
+</script></html>
