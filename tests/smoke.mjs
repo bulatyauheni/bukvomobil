@@ -213,8 +213,7 @@ try {
   check(JSON.stringify(ends) === JSON.stringify(endsWant), 'S2.0: итог 0, 1, 2, 5, 20 букв — числом, 21 и 35 — «Молодец! Много букв!»', JSON.stringify(ends.map(e => e[0])));
   // S2.3: Lumi's recordings cover the whole catalogue. Phrases left to the device's voice on purpose: none; add
   // '<lang>/<id>' here if one sounds better there
-  // F3: the daily TTS quota ran out after «Бум!» on 2026-12-22; these three are recorded with the next quota
-  const DEVICE_ONLY = ['ru/apple', 'ru/feather', 'ru/rest'];
+  const DEVICE_ONLY = [];
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = ['en'];
   for (const lg of ['ru', 'en']) {

@@ -982,5 +982,23 @@
   "dur": 1.01,
   "hash": "9383ba1ce724",
   "v": "fe40d908"
+ },
+ "apple": {
+  "file": "apple.mp3",
+  "dur": 1.25,
+  "hash": "bb3c6523e074",
+  "v": "c8210d6f"
+ },
+ "feather": {
+  "file": "feather.mp3",
+  "dur": 2.66,
+  "hash": "1bb5f8cce666",
+  "v": "2f9b98e5"
+ },
+ "rest": {
+  "file": "rest.mp3",
+  "dur": 2.58,
+  "hash": "6831e35cbbe9",
+  "v": "643c3afd"
  }
 }
