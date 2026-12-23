@@ -11,8 +11,9 @@
 //
 // createPhrases(ctx): ctx.queue (js/voice-queue.js), ctx.lang getter, ctx.alpha(lg) → the alphabet, ctx.onError(msg),
 // ctx.voice (optional) — a promise: the list of recordings is here (or failed), the first line waits for it.
-//   say(id, params, {replace, ok}) — id: a line of LINES or a plain chunk id. replace drops what still waits in
-//       the queue (the phrase being said always ends); ok() is checked when the queue gets to it.
+//   say(id, params, {replace, ok, keep}) — id: a line of LINES or a plain chunk id. replace drops what still waits in
+//       the queue (the phrase being said always ends); ok() is checked when the queue gets to it; keep (F3): a later
+//       replace does not drop this line.
 //   said(part) — called by the queue's speak: logs what was really said ({lg, ids, text}), for the test.
 //   all(lg) — every line with every parameter: [{id, params, parts:[{ids, text}]}] (the game code: every digit).
 
@@ -45,7 +46,7 @@ const LINES={
   place:({id})=>[one('place.'+id)],
   code:({code})=>[one('code.prefix',...String(code).split('').map(c=>'digit.'+c))],
 };
-const PLAIN=['start','hello','station.yaga','ammo.empty','car.broken','hint.left','hint.right'];   // said as they are
+const PLAIN=['start','hello','station.yaga','ammo.empty','car.broken','hint.left','hint.right','boom','apple','feather','rest'];   // said as they are
 
 /* every set of parameters a line can get */
 function cases(alpha){
@@ -77,7 +78,7 @@ export function createPhrases(ctx){
   function say(id,params,o={}){
     if(!ready){early=[id,params,o];return}        // the files are still loading: the last line waits for them
     const parts=build(id,params);
-    if(parts)ctx.queue.push(o.ok?parts.map(p=>({...p,ok:o.ok})):parts,{replace:!!o.replace});
+    if(parts)ctx.queue.push(o.ok||o.keep?parts.map(p=>({...p,...(o.ok?{ok:o.ok}:{}),...(o.keep?{keep:true}:{})})):parts,{replace:!!o.replace});
   }
   function hush(){early=null;ctx.queue.clear()}
   function said(p){log.push({lg:p.lg,ids:p.ids,text:p.text});if(log.length>2000)log.shift()}
