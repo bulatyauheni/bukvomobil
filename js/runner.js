@@ -10,12 +10,18 @@
 // It is a station mode: {start(opts, done), stop(), update(dt), render()} — see js/stations.js.
 // While it runs, the island is paused and this module draws its own scene with the shared renderer.
 //
-// ctx: THREE, renderer, say(id, params, opts) (js/phrases.js), hush() (drop what waits to be said), voiceLeft() (s until the voice is free), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2), view ('behind'|'flee'|'charge'),
-// theme ('sky'|'skyTale', V1).
+// ctx: THREE, renderer, say(id, params, opts) (js/phrases.js), hush() (drop what waits to be said), voiceLeft() (s until the voice is free), tone(f,d,type,v,when) (may be a no-op), getters: gfx (0..2),
+// view, theme — overrides for ?dev and tests (null: none).
+//
+// W1: what the flight is comes from the location (js/locations.js) in start(opts): opts.theme, opts.view, opts.chaser
+// ({make(THREE) → Object3D, at:[x,y,z]}: stands where the view keeps a chaser), opts.arsenal (a kit of
+// js/runner-arsenal.js, or null), opts.ride ('broom': the only ride so far), opts.lesson (instead of ctx.lesson, e.g. a
+// word, js/runner-word.js), opts.dress(hero) (puts on what is worn, js/wear.js; called whenever the hero is set).
+// The engine itself knows no location, host or item.
 // opts.T (from stations) gives the texts: run_total(n), run_stars(n), run_next, run_left, run_right,
 // run_ask. What the voice says is in the catalogue (js/phrases.js), not in T.
 // F2: ctx.lesson (optional) turns the flight into letter tasks — see js/runner-letters.js. Without it rows hold stars only.
-// F3: with letter tasks Baba Yaga's arsenal joins in (pots, fly agarics, apples, feathers; hearts) — js/runner-arsenal.js.
+// F3: with letter tasks an arsenal may join in (opts.arsenal; the hut's: pots, fly agarics, apples, feathers; hearts) — js/runner-arsenal.js.
 
 import {RUNNER_THEMES} from './runner-themes.js?v=dev';
 import {HEROES} from './runner-hero.js?v=dev';
@@ -23,7 +29,7 @@ import {goldMat} from './runner-toon.js?v=dev';
 import {createBackdrop,loadOverrides,artSource,artTexture} from './runner-backdrop.js?v=dev';
 import {letterMesh,dress,warm,GLYPH} from './runner-glyph.js?v=dev';
 import {createLetterTasks,TASK_CFG} from './runner-letters.js?v=dev';
-import {makeArsenalKinds,createArsenal,HAZARDS} from './runner-arsenal.js?v=dev';
+import {makeArsenalKinds,createArsenal,HAZARDS,ARSENAL_KITS} from './runner-arsenal.js?v=dev';
 
 /* Every gameplay number in one place. Distances are metres along a row's path. Speed and row gap may be
    overridden by a view (see VIEWS in runner-themes.js). */
@@ -44,7 +50,7 @@ export const RUNNER_CFG={
   boost:.7,          // F2: seconds of the little dash after a right letter (the world rushes by, rows keep their speed)
   endAuto:8,         // the result screen goes back to the island by itself after this many seconds
   view:'behind',     // the default view
-  // F3: Baba Yaga's arsenal (js/runner-arsenal.js), in flights with letters
+  // F3: the arsenal (js/runner-arsenal.js), in flights with letters whose location brings one (opts.arsenal)
   arsenal:{
     on:true,
     hearts:3,          // hearts at the start, and the most there can be
@@ -64,7 +70,7 @@ const VIS=.9;
 // V1: bloom (glow) from the three.js r128 examples, vendored next to three.min.js; loaded on first use
 const BLOOM_FILES=['shaders/CopyShader','shaders/LuminosityHighPassShader','postprocessing/EffectComposer','postprocessing/ShaderPass','postprocessing/RenderPass','postprocessing/UnrealBloomPass'];
 
-/* Object kinds a row slot can hold. F2 adds letters, F3 Baba Yaga's things (js/runner-arsenal.js). make() is called once per slot. */
+/* Object kinds a row slot can hold. F2 adds letters, F3 the arsenal's things (js/runner-arsenal.js). make() is called once per slot. */
 function makeKinds(THREE){
   // a five-pointed star, extruded, shared by every star
   const sh=new THREE.Shape();
@@ -105,8 +111,8 @@ export function createRunner(ctx){
 
   let built=false,lastLane=1,strips=[],stripGeo,stripMat,markGeo,markMat,trackY=0,trackOn=false,scene,cam,theme,themeId,KINDS;
   let rider,pose,headPivot,head,broom,face,hero,heroes={},backdrop=null,backdrops={},bloomWanted=false;
-  let rows=[],nRows=0,scenery=[],sceneryOn=0,chasers={},chaser=null;
-  let tasks=null,lesson=ctx.lesson||null,seq=0,boostT=9,recoilT=9,arsenal=null,shakeT=9,restDue=false;
+  let rows=[],nRows=0,scenery=[],sceneryOn=0,chasers=new Map(),chaser=null,O={};   // O: the opts of this flight (W1)
+  let tasks=null,lesson=null,seq=0,boostT=9,recoilT=9,arsenal=null,shakeT=9,restDue=false;
   // the current view and what follows from it
   let V=null,viewId=null,speed=C.speed,gap=C.rowGap,spawn=76,flow=1;
   // state
@@ -127,6 +133,7 @@ export function createRunner(ctx){
     hero=h;rider=h.group;pose=h.pose;headPivot=h.headPivot;head=h.head;broom=h.broom;face=h.face;
     rider.traverse(o=>{o.castShadow=o.receiveShadow=false});
     scene.add(rider);
+    if(O.dress)O.dress(hero);
   }
   function newRow(){
     const r={s:0,live:false,slots:[]};
@@ -185,7 +192,7 @@ export function createRunner(ctx){
     hemi=new THREE.HemisphereLight(L.sky,L.ground,L.hemi);sun=new THREE.DirectionalLight(L.sun,L.sunI);sun.position.set(...L.sunPos);
     scene.add(hemi,sun);
     for(const o of scenery)scene.remove(o);scenery=[];
-    for(const k in chasers)scene.remove(chasers[k]);chasers={};chaser=null;
+    for(const c of chasers.values())scene.remove(c);chasers.clear();chaser=null;
     const K=theme.track;trackOn=!!K;
     strips.forEach(m=>{m.visible=trackOn});
     if(K){stripMat.color.setHex(K.color);stripMat.opacity=K.opacity;markMat.color.setHex(K.mark);markMat.opacity=K.markOpacity;trackY=K.y;strips.forEach(m=>{m.position.y=K.y})}
@@ -205,10 +212,14 @@ export function createRunner(ctx){
     // the rider faces away from the camera or towards it; the face cap is on the −z side of the head
     pose.rotation.set(0,V.faces==='camera'?Math.PI:0,0);
     rider.scale.setScalar(V.scale||1);
-    // the pursuer placeholder
-    for(const k in chasers)chasers[k].visible=false;
+    // the pursuer: where the view keeps one, the location's (W1) or else the view's placeholder
+    for(const c of chasers.values())c.visible=false;
     chaser=null;
-    if(V.chaser){chaser=chasers[viewId]||(chasers[viewId]=V.chaser.make(THREE));if(!chaser.parent)scene.add(chaser);chaser.visible=true;chaser.position.set(...V.chaser.at)}
+    if(V.chaser){
+      const C2=O.chaser||V.chaser;
+      chaser=chasers.get(C2.make);if(!chaser){chaser=C2.make(THREE);chasers.set(C2.make,chaser)}
+      if(!chaser.parent)scene.add(chaser);chaser.visible=true;chaser.position.set(...(C2.at||V.chaser.at));chaser.userData.at=C2.at||V.chaser.at;
+    }
     setupCam();
     if(backdrop){const c=V.cam;backdrop.setView(c.pos[1],trackY,C.laneW*(half+.5)+.6,Math.abs(c.pos[0])+c.follow*C.laneW*half)}
     // the row pool: enough rows to cover the path from the spawn line to the tail
@@ -289,7 +300,7 @@ export function createRunner(ctx){
   function fillRow(r){
     r.task=false;
     if(tasks&&seq++%2===0){tasks.row(r);return}
-    if(arsenal&&arsenal.fill(r))return;      // F3: a thing of Baba Yaga's, alone in its row
+    if(arsenal&&arsenal.fill(r))return;      // F3: a thing of the arsenal, alone in its row
     const k=rollRow();r.slots.forEach((s,i)=>setSlot(s,k.includes(i)?'star':null));
   }
   const clearRow=r=>{r.slots.forEach(s=>setSlot(s,null));if(r.task&&tasks)tasks.drop(r);r.task=false;r.item=null};
@@ -418,26 +429,34 @@ export function createRunner(ctx){
   }
   function showAsk(){
     const d=phase==='fly'&&tasks&&tasks.armed&&tasks.target;
-    askEl.hidden=!d;if(d&&askL.textContent!==d[0]){askL.textContent=d[0];if(askP)askP.textContent=d[3]||''}
+    // W1: a lesson may show its own picture (a word: the item's), else the letter's anchor picture
+    const pic=d&&(lesson&&lesson.pic?lesson.pic(d):null);
+    askEl.hidden=!d;if(d&&(askL.textContent!==d[0]||askP&&askP.textContent!==(pic??d[3]??''))){askL.textContent=d[0];if(askP)askP.textContent=pic??d[3]??''}
   }
 
   /* ---------- round ---------- */
   function start(opts,d){
     if(!built)build();
-    done=d;T=opts.T;
-    applyTheme(opts.theme||ctx.theme||'sky');applyView(opts.view||ctx.view||C.view);setupScenery();closeup=null;
+    done=d;T=opts.T;O=opts;lesson=opts.lesson||ctx.lesson||null;
+    if(opts.ride&&opts.ride!=='broom')console.warn('runner: no ride',opts.ride,'yet: flying a broom');
+    applyTheme(ctx.theme||opts.theme||'sky');if(O.dress)O.dress(hero);
+    applyView(ctx.view||opts.view||C.view);setupScenery();closeup=null;
     t=0;stars=0;caught=0;wrong=0;boostT=recoilT=9;lane=0;x=0;fromX=0;lp=1;endT=0;dist=0;lastLane=1;bankZ=bankY=0;hopT=1;glanceA=-1;glanceT=rndIn(V.glance&&V.glance.every);
     // F2: letter tasks while the lesson is on (the flight writes letter stats meanwhile)
     tasks=null;if(arsenal)arsenal.end();arsenal=null;shakeT=9;restDue=false;
     if(lesson){
       const before=lesson.begin();      // F2b: flights before this one (0: the child's first flight)
-      tasks=tasksFor||(tasksFor=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),clear:clearPath,
-        ahead:()=>rows.filter(r=>r.live&&r.s<0).sort((a,b)=>b.s-a.s),lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson));
+      // the lesson's tasks keep their state from flight to flight (coach, hints); a new lesson (a word, W1) gets its own
+      tasks=tasksOf.get(lesson);
+      if(!tasks){tasks=createLetterTasks({setSlot,lanes:C.lanes,rnd,speed:()=>speed,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),clear:clearPath,
+        ahead:()=>rows.filter(r=>r.live&&r.s<0).sort((a,b)=>b.s-a.s),lane:()=>lane,moves:()=>moves,t:()=>t,onRight,onWrong},lesson);tasksOf.set(lesson,tasks)}
       tasks.reset({first:before===0});
-      arsenal=arsenalFor||(arsenalFor=createArsenal({THREE,scene,get cfg(){return C.arsenal},rnd,t:()=>t,tasks:()=>tasks.count,goal:goalLane,lanes:C.lanes,
+      const kit=opts.arsenal&&ARSENAL_KITS[opts.arsenal];
+      if(opts.arsenal&&!kit)console.warn('runner: no arsenal kit',opts.arsenal);
+      if(kit)arsenal=arsenalFor||(arsenalFor=createArsenal({THREE,scene,get cfg(){return C.arsenal},rnd,t:()=>t,tasks:()=>tasks.count,goal:goalLane,lanes:C.lanes,
         setSlot,hero:()=>hero,cam:()=>cam,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),sfx:k=>R.sfx(k),feel:k=>R.feel(k),hop:h=>{hopT=0;hopH=h},
         shake:()=>{shakeT=0},empty:()=>{restDue=true},hud:heartsUI}));
-      try{warm(THREE,lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
+      try{warm(THREE,lesson.glyphs?lesson.glyphs():lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
     }
     if(arsenal)arsenal.reset();
     heartsUI(arsenal?arsenal.hearts:0);
@@ -453,7 +472,7 @@ export function createRunner(ctx){
     update(0);
   }
   const rndIn=r=>r?r[0]+rnd()*(r[1]-r[0]):1e9;
-  let tasksFor=null,arsenalFor=null,moves=0;
+  let tasksOf=new WeakMap(),arsenalFor=null,moves=0;   // tasksOf: lesson → its tasks
   /* F3: the hearts on screen: full ones, then the lost ones pale; hidden without the arsenal */
   let heartsShown=-1;
   function heartsUI(n){
@@ -528,6 +547,7 @@ export function createRunner(ctx){
     headPivot.rotation.set(V.headTilt||0,gl*.85,0);
     broom.rotation.z=Math.sin(dist*.6)*.03;
     if(hero.update)hero.update(dt,{dist,vx,speed,flying,now:ctx.now?ctx.now():performance.now()/1000});
+    if(hero.wornUpdate)hero.wornUpdate(dt,ctx.now?ctx.now():performance.now()/1000);   // W1: what is worn moves a little
     face.update(dt);
     /* rows */
     const spin=t*KINDS.star.spin;
@@ -598,7 +618,7 @@ export function createRunner(ctx){
     if(backdrop)backdrop.update(ds*rush*V.world);
     if(stripMat.map){const o=stripMat.map.offset;o.y=(o.y+flow*ds*rush/theme.track.tile)%1}
     updSparks(dt);
-    if(chaser){chaser.position.y=V.chaser.at[1]+Math.sin(dist*.05)*.6;chaser.position.x=V.chaser.at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
+    if(chaser){const at=chaser.userData.at;chaser.position.y=at[1]+Math.sin(dist*.05)*.6;chaser.position.x=at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
     barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
     if(arsenal)arsenal.update(dt,flying,ctx.now?ctx.now():performance.now()/1000);
@@ -854,6 +874,7 @@ export function createRunner(ctx){
     // F2: seconds since the current letter task first showed (the progress time while flying)
     get taskSec(){return tasks?tasks.taskSec():0},
     get head(){return head},get headPivot(){return headPivot},get face(){return face},
+    get hero(){return hero},get phase(){return phase},get el(){return el},
     // test / debug hook (window.__g.runner)
     hook:{
       get active(){return phase==='fly'},get phase(){return phase},get lane(){return lane},get x(){return x},

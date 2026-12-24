@@ -9,6 +9,8 @@
 //   broom      the broom group (rocks a little)
 //   top, bottom  points for riderBox().heightPct: the top of the hat (in headPivot) and the bottom of a boot (in pose)
 //   update(dt, s)  optional per-frame animation, s = {dist, vx, speed, flying}
+//   anchors    W1: where worn things go (js/wear.js): {head, back, behind, broom}, each {parent, pos:[x,y,z]};
+//              broom also gives brush and nose (in the broom's frame); k — the hero's size against the fairy-tale kid
 
 import {createFace} from './runner-face.js?v=dev';
 import {toonMat,addOutlines,toonRamp} from './runner-toon.js?v=dev';
@@ -54,7 +56,9 @@ function classic(THREE){
   const hat=mesh(new THREE.SphereGeometry(.37,16,8,0,Math.PI*2,0,Math.PI/2),HAT,0,.45,0,headPivot);hat.scale.y=.85;
   mesh(new THREE.TorusGeometry(.345,.045,6,18),0xe8483a,0,.47,0,headPivot).rotation.x=Math.PI/2;
   ball(.11,0xffffff,0,.8,.02,headPivot);
-  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,top:[0,.91,.02],bottom:[.3,-.54,-.34]};
+  const anchors={head:{parent:headPivot,pos:[0,.45,0]},back:{parent:pose,pos:[neck.x,neck.y,neck.z]},behind:{parent:broom,pos:[.58,.72,.45]},
+    broom:{parent:broom,pos:[0,0,0],brush:[0,0,1.85],nose:[0,0,-1.7]},k:.78};
+  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,anchors,top:[0,.91,.02],bottom:[.3,-.54,-.34]};
 }
 
 /* V1: the fairy-tale kid — a "little one": big round head, short round body, a knitted hat with a pompom
@@ -106,7 +110,9 @@ function tale(THREE){
       p.rotation.y=Math.max(-.5,Math.min(.5,s.vx*.03))*(i?.35:1)+Math.sin(T*1.7-i*.7)*.08*f;
     });
   }
-  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,top:[0,1.13,.02],bottom:[.28,-.44,-.29],update};
+  const anchors={head:{parent:headPivot,pos:[0,.6,0]},back:{parent:pose,pos:[neck.x,neck.y,neck.z]},behind:{parent:broom,pos:[.72,.6,.32]},
+    broom:{parent:broom,pos:[0,0,0],brush:[0,0,1.06],nose:[0,0,-1.5]},k:1};
+  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,anchors,top:[0,1.13,.02],bottom:[.28,-.44,-.29],update};
 }
 
 export const HEROES={classic,tale};

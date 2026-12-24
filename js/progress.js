@@ -4,7 +4,7 @@
 //   auto compass shown this round), elapsed (seconds spent searching this round, menu time excluded).
 // ctx.debug: true adds the overlay table on the P key.
 //
-// localStorage['bukvomobil-progress'] = {v:1, ru:{<letter>:rec}, en:{…}}, rec = {
+// localStorage['bukvomobil-progress'] = {v:2, ru:{<letter>:rec}, en:{…}, loc:{…}}, rec = {
 //   n  times asked             f  found on the first try    l  found after mistakes
 //   s  finds made by a shot    e  mistakes (ramming only)   c  {<letter rammed instead>: count}
 //   t  search seconds of the last 5 finds                   h  finds with a hint
@@ -17,19 +17,24 @@
 // Fields b, k, u came in S3.2 without a version bump: older data reads with b=k=0 and no u.
 // F2: ctx.src ('island' | 'flight') says where the events come from; rec.by counts them per source (added without
 // a version bump too: older records have no by, so their totals are bigger than the sum of by).
-export const PROGRESS_KEY='bukvomobil-progress',PROGRESS_VER=1;
+// W1 (v2): loc = {<location id>: {items:[item ids won], part:{<item>:{ru:N, en:N}} letters of the word caught so far,
+//   last:{item: item id or null (just fly), view}} — what the location's window offers first}.
+// v1 data is kept as it is and gets an empty loc (migrate); prefs from before W1 may seed loc.<id>.last (index.html).
+export const PROGRESS_KEY='bukvomobil-progress',PROGRESS_VER=2;
 const LANGS=['ru','en'],NUMS=['n','f','l','s','e','h','at','k'],KEEP_T=5;
 export const SOURCES=['island','flight'];const BY=['n','f','l','e'];
 
 const num=x=>Number.isFinite(x)&&x>=0?x:0;
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
-const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{},fl:{}});
+const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{},fl:{},loc:{}});
+const ID=/^[a-z0-9_-]{1,40}$/;
 const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0,by:{}});
 
 // Bad JSON, an old schema or a foreign shape → start over; bad fields inside a record → 0.
 function clean(raw){
-  if(!isObj(raw)||raw.v!==PROGRESS_VER)return empty();
+  if(!isObj(raw)||![1,PROGRESS_VER].includes(raw.v))return empty();
   const out=empty();
+  if(isObj(raw.loc))for(const id of Object.keys(raw.loc))if(ID.test(id)){const L=cleanLoc(raw.loc[id]);if(L)out.loc[id]=L}
   if(isObj(raw.u))for(const lg of LANGS){const n=raw.u[lg];if(Number.isInteger(n)&&n>0)out.u[lg]=n}
   if(isObj(raw.fl))for(const lg of LANGS){const n=raw.fl[lg];if(Number.isInteger(n)&&n>0)out.fl[lg]=n}
   for(const lg of LANGS){
@@ -47,6 +52,23 @@ function clean(raw){
   }
   return out;
 }
+
+/* one location's record, or null if there is nothing usable in it */
+function cleanLoc(r){
+  if(!isObj(r))return null;
+  const L=blankLoc();
+  if(Array.isArray(r.items))L.items=[...new Set(r.items.filter(x=>typeof x==='string'&&ID.test(x)))];
+  if(isObj(r.part))for(const it of Object.keys(r.part))if(ID.test(it)&&isObj(r.part[it])){
+    const o={};for(const lg of LANGS){const n=r.part[it][lg];if(Number.isInteger(n)&&n>0&&n<40)o[lg]=n}
+    if(Object.keys(o).length)L.part[it]=o;
+  }
+  if(isObj(r.last)){
+    if(r.last.item===null||typeof r.last.item==='string'&&ID.test(r.last.item))L.last.item=r.last.item;
+    if(typeof r.last.view==='string'&&ID.test(r.last.view))L.last.view=r.last.view;
+  }
+  return L;
+}
+const blankLoc=()=>({items:[],part:{},last:{}});
 
 export function createProgress(ctx){
   let data=load(),cur=null; // cur: the round being timed {lang, k: letter, errs}
@@ -96,6 +118,23 @@ export function createProgress(ctx){
     if(!LANGS.includes(lg))return 0;
     const n=data.fl[lg]||0;data.fl[lg]=n+1;save();return n;
   }
+  /* ---------- W1: locations ---------- */
+  const locRec=id=>data.loc[id]||(data.loc[id]=blankLoc());
+  /* a copy of a location's record: {items, part, last} */
+  function loc(id){const L=data.loc[id]||blankLoc();return JSON.parse(JSON.stringify(L))}
+  /* the item is won: it is the child's, its half-caught word is forgotten */
+  function own(id,item){const L=locRec(id);if(!L.items.includes(item))L.items.push(item);delete L.part[item];save()}
+  /* n letters of the item's word in language lg are caught (0: none) */
+  function part(id,item,lg,n){
+    if(!LANGS.includes(lg))return;
+    const L=locRec(id),o=L.part[item]||(L.part[item]={});
+    if(n>0)o[lg]=n;else delete o[lg];
+    if(!Object.keys(o).length)delete L.part[item];
+    save();
+  }
+  /* what was chosen in the window: {item (id or null), view} */
+  function last(id,o){const L=locRec(id);L.last={...L.last,...o};save()}
+
   function reset(){
     data=empty();cur=null;
     try{localStorage.removeItem(PROGRESS_KEY)}catch(e){}
@@ -134,5 +173,5 @@ export function createProgress(ctx){
     toggle();
   });
 
-  return {start,found,miss,reset,toggle,flew,rec,save,get data(){return data},get cur(){return cur}};
+  return {start,found,miss,reset,toggle,flew,rec,save,loc,own,part,last,get data(){return data},get cur(){return cur}};
 }

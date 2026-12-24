@@ -17,6 +17,7 @@
 //   open()           → alphabet entries of the open letters
 //   start(d) / found(d) / miss(d, asked)   PROGRESS.start, LEARN.found(PROGRESS.found), LEARN.miss(PROGRESS.miss)
 //   celebrate(d)     the island's new-letter party: fanfare and the "New letter!" card
+//   line(id, d)      optional (W1): → [line id, params] to say a task line its own way, or null
 // eng (from runner.js): setSlot(slot, kind, d), lanes, rnd, speed(), feel(name),
 //   onRight(slot), onWrong(slot), t() (round time).
 //
@@ -34,7 +35,7 @@
 // eng.ahead() → the rows on their way to the rider, the nearest first; eng.voiceLeft() → s until the voice is free.
 // eng.lane() (the rider's lane, −1…1, −1 = left on screen), eng.moves() (lane
 // changes so far).
-// F3: eng.clear(row, lane, riderLane) (lane indexes 0…lanes−1, optional) — false when a hazard of Baba Yaga's arsenal
+// F3: eng.clear(row, lane, riderLane) (lane indexes 0…lanes−1, optional) — false when a hazard of the arsenal
 // (js/runner-arsenal.js) would stand in the way to a right letter in that lane: the right letter goes elsewhere, or
 // onto a later row. A row holding a thing (r.item) never gets letters.
 //
@@ -130,7 +131,8 @@ export function createLetterTasks(eng,lesson){
     return true;
   }
   /* a new task's phrases replace whatever still waits in the queue */
-  const say=(id,d)=>eng.say(id,{d},{replace:true});
+  // W1: a lesson may say a task its own way (js/runner-word.js: "… Как в слове кот!"): line(id, d) → [line id, params] or null
+  const say=(id,d)=>{const L=lesson.line&&lesson.line(id,d);if(L)eng.say(L[0],L[1],{replace:true});else eng.say(id,{d},{replace:true})};
 
   /* a row kept for a task just came to life: it flies in empty */
   function row(r){r.task=true;r.result=null;r.slots.forEach(s=>eng.setSlot(s,null))}

@@ -27,6 +27,8 @@
 import {toonMat,addOutlines} from './runner-toon.js?v=dev';
 
 export const HAZARDS=['pot','shroom'],BONUSES=['apple','feather'];
+// W1: arsenal kits a location may name (js/locations/<id>.js, flight.arsenal). One so far: the hut's.
+export const ARSENAL_KITS={yaga:{hazards:HAZARDS,bonuses:BONUSES}};
 const SPELLS=['spots','hiccup','bighead'];
 
 export function makeArsenalKinds(THREE){
@@ -141,7 +143,9 @@ export function createArsenal(eng){
     }
     if(kind==='shroom'){
       if(shieldT>0){st.blocked++;eng.sfx('bonk');return true}
-      st.shrooms++;cast(SPELLS[Math.floor(eng.rnd()*SPELLS.length)]);
+      // W1: under a worn hat the spots would not show: one of the other spells then
+      const can=SPELLS.filter(k=>k!=='spots'||!(eng.hero()&&eng.hero().hatCovered));
+      st.shrooms++;cast(can[Math.floor(eng.rnd()*can.length)]);
       return true;
     }
     if(kind==='apple'){st.apples++;hearts=Math.min(C.hearts,hearts+1);eng.hud(hearts);eng.sfx('apple');eng.feel('joy');said('apple',.05);return false}

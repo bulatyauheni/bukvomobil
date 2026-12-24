@@ -33,7 +33,8 @@
 //   scale    the rider's size (a far camera needs a bigger rider to show the face)
 //   headTilt head pitch, rad (+ = looks up), so the face looks at a high camera
 //   glance   {every:[min,max] s, dur s, yaw rad} — the rider looks over the shoulder now and then
-//   chaser   {make:(THREE) → Object3D, at:[x,y,z]} at the horizon behind the rider; null = none.
+//   chaser   {make:(THREE) → Object3D, at:[x,y,z]} at the horizon behind the rider; null = none. W1: a location's
+//            chaser (start opts.chaser) takes this place; the view's own is the placeholder.
 //            The object may have userData.update(dt, t) for its own animation.
 //
 // V1 adds optional theme fields (the skyTale theme uses them; sky has none and looks as in F1b):
@@ -54,7 +55,6 @@ function stormCloud(THREE){
   return g;
 }
 
-import {makeYaga} from './runner-toon.js?v=dev';
 import {artTexture,PUFFS} from './runner-backdrop.js?v=dev';
 
 export const VIEWS={
@@ -106,7 +106,7 @@ export const RUNNER_THEMES={
   },
 
   /* V1: the fairy-tale sky — warm light, golden haze, fluffy clouds, fields and a river far below,
-     a toon kid with a scarf, gold stars with a dark outline, a mischievous Baba Yaga chasing in flee. */
+     a toon kid with a scarf, gold stars with a dark outline. Who chases in flee is the location's (W1). */
   skyTale:{
     bgTop:'#4f8fd8',bgBottom:'#cfc0a2',
     fog:{color:0xcfc0a2,near:45,far:110},
@@ -126,7 +126,7 @@ export const RUNNER_THEMES={
       {name:'clouds-far',kind:'floor',y:-32,z:-110,size:[700,420],tile:[180,180],speed:.3,haze:[90,300],clear:true,opacity:.75,order:-2},
       {name:'clouds-near',kind:'floor',y:-15,z:-90,size:[500,380],tile:[120,120],speed:.6,haze:[60,230],clear:true,opacity:.8,order:-1},
     ]},
-    views:{...VIEWS,flee:{...VIEWS.flee,chaser:{make:makeYaga,at:[0,-1,-100]}}},
+    views:VIEWS,   // W1: who chases comes from the location (flight.chaser); the storm cloud is only a placeholder
     scenery:{
       count:[10,20,30],
       speed:.8,
