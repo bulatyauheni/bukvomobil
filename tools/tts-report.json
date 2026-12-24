@@ -1651,6 +1651,36 @@
    "gap": 0,
    "clip": 0,
    "end": 0.013
+  },
+  "apple": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.1,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.06,
+   "clip": 0,
+   "end": 0.01
+  },
+  "feather": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.49,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.08,
+   "clip": 0,
+   "end": 0.015
+  },
+  "rest": {
+   "takes": 3,
+   "warn": [],
+   "raw": 2.75,
+   "lead": 0,
+   "tail": 0.35,
+   "gap": 0.51,
+   "clip": 0,
+   "end": 0.005
   }
  }
 }
