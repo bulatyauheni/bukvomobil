@@ -4,6 +4,7 @@
 //   pose       inner group: faces the camera or away, banks in a turn
 //   headPivot  the neck joint: turns for a glance, tilts up to a high camera
 //   head       the head sphere (radius headR, centre at headY above the pivot); the face cap is on its −z side
+//   hat        the hat: a half sphere on headPivot (F3b: a fly agaric's spell paints it red with white dots)
 //   face       js/runner-face.js (painted face, emotions, F6 video)
 //   broom      the broom group (rocks a little)
 //   top, bottom  points for riderBox().heightPct: the top of the hat (in headPivot) and the bottom of a boot (in pose)
@@ -53,7 +54,7 @@ function classic(THREE){
   const hat=mesh(new THREE.SphereGeometry(.37,16,8,0,Math.PI*2,0,Math.PI/2),HAT,0,.45,0,headPivot);hat.scale.y=.85;
   mesh(new THREE.TorusGeometry(.345,.045,6,18),0xe8483a,0,.47,0,headPivot).rotation.x=Math.PI/2;
   ball(.11,0xffffff,0,.8,.02,headPivot);
-  return {group:g,pose,headPivot,head,headR:HEAD_R,face,broom,top:[0,.91,.02],bottom:[.3,-.54,-.34]};
+  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,top:[0,.91,.02],bottom:[.3,-.54,-.34]};
 }
 
 /* V1: the fairy-tale kid — a "little one": big round head, short round body, a knitted hat with a pompom
@@ -105,7 +106,7 @@ function tale(THREE){
       p.rotation.y=Math.max(-.5,Math.min(.5,s.vx*.03))*(i?.35:1)+Math.sin(T*1.7-i*.7)*.08*f;
     });
   }
-  return {group:g,pose,headPivot,head,headR:HEAD_R,face,broom,top:[0,1.13,.02],bottom:[.28,-.44,-.29],update};
+  return {group:g,pose,headPivot,head,headR:HEAD_R,hat,face,broom,top:[0,1.13,.02],bottom:[.28,-.44,-.29],update};
 }
 
 export const HEROES={classic,tale};

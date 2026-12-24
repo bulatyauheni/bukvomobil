@@ -48,7 +48,7 @@ export const RUNNER_CFG={
   arsenal:{
     on:true,
     hearts:3,          // hearts at the start, and the most there can be
-    quiet:20,          // s at the start of a round with no things at all
+    from:0,            // F3b: no things until more than this many tasks were asked (0: never before the first task)
     every:[2,3],       // a hazard (pot or fly agaric) at most once every 2–3 tasks
     shroom:.4,         //   share of fly agarics among hazards
     bonusEvery:[2,3],  // a bonus at most once every 2–3 tasks: an apple when a heart is missing, else a feather…
