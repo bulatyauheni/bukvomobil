@@ -215,7 +215,8 @@ try {
   // '<lang>/<id>' here if one sounds better there
   const DEVICE_ONLY = [];
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
-  const PENDING = ['en'];
+  const PENDING = [];
+  DEVICE_ONLY.push('en/apple', 'en/rest');   // S2.3b: the TTS quota ran out on 2026-12-24 with these two left
   for (const lg of ['ru', 'en']) {
     const C = cat[lg].C, dir = path.join(ROOT, 'audio', lg), man = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '{}'));
     const lost = ids(lg).filter(id => !man[id] && !DEVICE_ONLY.includes(`${lg}/${id}`)), extra = Object.keys(man).filter(id => !(id in C) || DEVICE_ONLY.includes(`${lg}/${id}`));
