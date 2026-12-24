@@ -943,7 +943,7 @@ try {
         if (o) for (const h of hz) if (h.lane === o.lane || h.s === o.s) res.hz.push(`${r.t.toFixed(2)} ${h.kind}@${h.lane} у буквы`);
         if (tk.asked > asked && o) { asked = tk.asked; const lo = Math.min(r.lane, o.lane), hi = Math.max(r.lane, o.lane);
           for (const h of hz) if (h.s > o.s && h.lane > lo && h.lane < hi) res.hz.push(`${r.t.toFixed(2)} ${h.kind}@${h.lane} на пути`); }
-        if (r.t < 20 && r.objects.some(h => ['pot', 'shroom', 'apple', 'feather'].includes(h.kind))) res.hz.push(`${r.t.toFixed(2)} помеха до 20 с`);
+        if (!r.task().tasks && r.objects.some(h => ['pot', 'shroom', 'apple', 'feather'].includes(h.kind))) res.hz.push(`${r.t.toFixed(2)} помеха до первого задания`);   // F3b
         const go = s && r.stars < 2 && (!o || s.s > o.s) ? s : o;
         if (go && go.lane !== r.lane) r.move(Math.sign(go.lane - r.lane));
         const before = r.stars + r.letters;
@@ -961,7 +961,7 @@ try {
     must(run.phase === 'end' && run.t === 60, `${view}${tag}: раунд пройден до итога`, JSON.stringify({ phase: run.phase, t: run.t }));
     check(run.letters >= 1 && run.joy, `${view}${tag}: поймал букву или звезду — радость`, `букв ${run.letters}, звёзд ${run.stars}`);
     check(run.asked >= 10 && run.minShow >= 3, `${view}${tag}: ≥ 10 заданий за раунд, буквы появляются ≥ 3 с до героя`, `заданий ${run.asked}, минимум ${run.minShow.toFixed(2)} с, предметов ${run.things}`);
-    check(run.things > 0 && run.hz.length === 0, `${view}${tag}: F3 — помехи только после 20 с, не в полосе и не в ряду верной буквы, путь к ней свободен`, `предметов ${run.things}, сердечек ${run.hearts}; ${run.hz.slice(0, 4).join('; ')}`);
+    check(run.things > 0 && run.hz.length === 0, `${view}${tag}: F3 — помехи только после первого задания, не в полосе и не в ряду верной буквы, путь к ней свободен`, `предметов ${run.things}, сердечек ${run.hearts}; ${run.hz.slice(0, 4).join('; ')}`);
     if (view !== 'behind') check(run.faceBad.length === 0, `${view}${tag}: лицо видно весь раунд, его ничего не закрывает`,
       `проверок ${run.n}, плохих ${run.faceBad.length}: ${run.faceBad.slice(0, 4).join('; ')}`);
     if (view === 'flee') check(run.glance > .5, `flee${tag}: герой оглядывается через плечо`, `поворот головы до ${run.glance.toFixed(2)} рад`);
@@ -994,23 +994,24 @@ try {
   }
   await page.setViewportSize({ width: 1280, height: 800 });
   {
-  // F3: Baba Yaga's arsenal (no ?dev needed): hearts on screen, nothing in the first 20 s, pots −1, apples +1 (at most 3),
+  // F3: Baba Yaga's arsenal (no ?dev needed): hearts on screen, nothing before the first task (F3b), pots −1, apples +1 (at most 3),
   // the feather's shield, fly agaric spells that never touch the controls, and a soft end at 0 hearts.
   // The rules of where things go are checked over whole rounds above (F2 autopilot and every view).
   await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); });
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F3: полёт начался');
   const h0 = await page.evaluate(() => ({ hearts: window.__g.runner.hearts, shown: !document.querySelector('#runHearts').hidden, n: document.querySelector('#runHearts').dataset.n, text: document.querySelector('#runHearts').textContent }));
   check(h0.hearts === 3 && h0.shown && h0.n === '3' && h0.text === '❤️❤️❤️', 'F3: на старте 3 сердечка, видны на экране', JSON.stringify(h0));
+  // F3b: arsenal.from = 0 — nothing before the first task; after it things may come at once
   const quiet = await page.evaluate(() => {
     const g = window.__g, r = g.runner, seen = [], THINGS = ['pot', 'shroom', 'apple', 'feather'];
-    while (r.t < 20 - 1e-6) { for (const o of r.objects) if (THINGS.includes(o.kind)) seen.push(`${r.t.toFixed(2)}:${o.kind}`); g.adv(.05); }
-    const log0 = r.arsenal().log.length;
+    for (let i = 0; i < 400 && !r.task().tasks; i++) { for (const o of r.objects) if (THINGS.includes(o.kind)) seen.push(`${r.t.toFixed(2)}:${o.kind}`); g.adv(.05); }
+    const log0 = r.arsenal().log.length, t1 = r.t;
     let first = null;
     for (let i = 0; i < 400 && first === null; i++) { g.adv(.05); const a = r.arsenal(); if (a.log.length) first = a.log[0]; }
-    return { seen, log0, first };
+    return { seen, log0, first, t1 };
   });
-  check(quiet.seen.length === 0 && quiet.log0 === 0, 'F3: в первые 20 с раунда помех и бонусов нет', JSON.stringify(quiet.seen.slice(0, 4)));
-  check(!!quiet.first && quiet.first.t >= 20, 'F3: после 20 с помехи появляются', JSON.stringify(quiet.first));
+  check(quiet.seen.length === 0 && quiet.log0 === 0, 'F3b: до первого задания помех и бонусов нет', JSON.stringify(quiet.seen.slice(0, 4)));
+  check(!!quiet.first && quiet.first.task >= 1 && quiet.first.t < 20, 'F3b: после первого задания помехи появляются, не дожидаясь 20 с', JSON.stringify({ first: quiet.first, firstTask: quiet.t1 }));
   // from here on only the things the test puts itself; let what is on the way go by
   await page.evaluate(() => { const g = window.__g, r = g.runner; r.cfg.arsenal.on = false; for (let i = 0; i < 120; i++) g.adv(.05); r.cfg.round = 9999; r.hearts = 3; });
   // the rider flies through one thing put in its own lane ~1.2 s ahead
@@ -1054,24 +1055,29 @@ try {
       while (r.lane !== 0) { r.move(-Math.sign(r.lane)); g.adv(.3); }
       r.cast(k); g.adv(.4);
       const a = r.arsenal(), sp = r.speed, l0 = r.lane;
+      // F3b: the spots are on the hat (a red cap with white dots), none on the head or the face
+      const h = r.hero, onHead = []; h.head.traverse(o => { if (o.name === 'spots') onHead.push(o.name); });
+      const cap = h.hat.getObjectByName('spots'), look = { hatRed: h.hat.material.color.getHex() === 0xe0352b, dots: cap ? cap.visible && cap.children.length : 0, onHead: onHead.length };
       const s0 = r.objects.filter(o => o.s < -5).map(o => o.s);   // rows on the way: they must move on at the same pace
       const moved = r.move(1); g.adv(r.cfg.laneTime + .05);
       const x = r.x, l1 = r.lane;
       const dS = sp * (r.cfg.laneTime + .05), row2 = !s0.length || s0.some(a => r.objects.some(o => Math.abs(o.s - (a + dS)) < .02));
       const left = r.move(-1); g.adv(r.cfg.laneTime + .05);
-      out[k] = { spell: a.spell, spots: a.spots, head: a.head, moved, lane: [l0, l1, r.lane], x: +x.toFixed(3), laneX: l1 * r.cfg.laneW, left, speed: [sp, r.speed], rowsKeepPace: row2,
+      out[k] = { spell: a.spell, spots: a.spots, head: a.head, look, moved, lane: [l0, l1, r.lane], x: +x.toFixed(3), laneX: l1 * r.cfg.laneW, left, speed: [sp, r.speed], rowsKeepPace: row2,
         occ: k === 'bighead' ? r.occlusion() : null };
       g.adv(3);
-      out[k].after = { spell: r.arsenal().spell, spots: r.arsenal().spots, head: r.arsenal().head };
+      out[k].after = { spell: r.arsenal().spell, spots: r.arsenal().spots, head: r.arsenal().head, hatRed: r.hero.hat.material.color.getHex() === 0xe0352b };
     }
     return out;
   });
   check(spells.spots.spell === 'spots' && spells.spots.spots && spells.hiccup.spell === 'hiccup' && spells.bighead.spell === 'bighead' && spells.bighead.head > 1.2,
     'F3: мухомор — пятнышки, икота, большая голова', JSON.stringify(Object.fromEntries(Object.entries(spells).map(([k, v]) => [k, { spell: v.spell, spots: v.spots, head: v.head }]))));
+  check(spells.spots.look.hatRed && spells.spots.look.dots >= 10 && spells.spots.look.onHead === 0 && !spells.hiccup.look.hatRed,
+    'F3b: пятнышки мухомора — белые точки на красной шапке, на голове и лице их нет', JSON.stringify(Object.fromEntries(Object.entries(spells).map(([k, v]) => [k, v.look]))));
   check(Object.values(spells).every(v => v.moved && v.left && v.lane[1] === v.lane[0] + 1 && v.lane[2] === v.lane[0] && Math.abs(v.x - v.laneX) < 1e-3 && v.speed[0] === v.speed[1] && v.rowsKeepPace),
     'F3: мухомор не меняет управление: одно нажатие — одна полоса в ту же сторону, скорость та же', JSON.stringify(Object.fromEntries(Object.entries(spells).map(([k, v]) => [k, { lane: v.lane, x: v.x, speed: v.speed, moved: v.moved, left: v.left, pace: v.rowsKeepPace }]))));
   check(spells.bighead.occ && spells.bighead.occ.clear >= 3, 'F3: с большой головой ряд в средней полосе виден ≥ 3 с (буквы не спрятаны)', JSON.stringify(spells.bighead.occ));
-  check(Object.values(spells).every(v => !v.after.spell && !v.after.spots && v.after.head === 1), 'F3: через 3 с мухомор проходит', JSON.stringify(Object.values(spells).map(v => v.after)));
+  check(Object.values(spells).every(v => !v.after.spell && !v.after.spots && v.after.head === 1 && !v.after.hatRed), 'F3: через 3 с мухомор проходит', JSON.stringify(Object.values(spells).map(v => v.after)));
   // the shot: a pot and a fly agaric on their way, the rider spotted, under the shield
   await page.evaluate(() => {
     const g = window.__g, r = g.runner;

@@ -1,6 +1,7 @@
 // F3: Baba Yaga's arsenal — things that fly at the rider between the letter rows.
 //   pot      (thrown by Yaga) a hazard: −1 heart, a cheerful "Boom!", a short camera shake (no flash)
 //   shroom   (thrown by Yaga) a funny spell for RUNNER_CFG.arsenal.shroomFor s: spots, hiccups or a big head (one at random).
+//            Spots (F3b): the hat turns into a fly agaric's cap — red with white dots; the face and head stay clean.
 //            It never touches the lanes, the keys, the speed or the letters.
 //   apple    the apple of youth: +1 heart (at most RUNNER_CFG.arsenal.hearts)
 //   feather  the firebird's feather: a shield for RUNNER_CFG.arsenal.shield s — pots bounce off, shrooms do nothing
@@ -8,7 +9,7 @@
 // ("What a flight! Let's rest!") with the usual result.
 //
 // Where things go (runner.js asks fill(r) for every fresh row that is not kept for a task):
-//   - none in the first `quiet` s of a round, then a hazard at most once every `every` tasks, a bonus at most once
+//   - none until more than `from` tasks were asked (F3b: 0 — never before the first task), then a hazard at most once every `every` tasks, a bonus at most once
 //     every `bonusEvery` tasks (an apple only when a heart is missing, else a feather now and then);
 //   - a row with a thing never gets letters (runner-letters.js skips rows with r.item);
 //   - never in the lane of the right letter now on its way; and the letters of a new task are placed so that no hazard
@@ -20,7 +21,7 @@
 //
 // makeArsenalKinds(THREE) → row slot kinds for runner.js (make, spin, hazard, onHit)
 // createArsenal(eng): eng = {THREE, scene, cfg, rnd, t(), tasks() (tasks so far), goal() (lane index of the right letter
-//   on its way, or null), lanes, hero() ({group, head, headPivot}), say(id, params, opts), voiceLeft(), sfx(k), feel(k),
+//   on its way, or null), lanes, hero() ({group, head, headPivot, hat}), say(id, params, opts), voiceLeft(), sfx(k), feel(k),
 //   hop(h), shake(), empty() (no hearts left), hud(hearts)}
 
 import {toonMat,addOutlines} from './runner-toon.js?v=dev';
@@ -103,7 +104,7 @@ export function createArsenal(eng){
   /* a fresh row that is not kept for a task: maybe a thing in it. true if one was placed */
   function fill(r){
     const C=A();
-    if(!C.on||eng.t()<C.quiet)return false;
+    if(!C.on||eng.tasks()<=C.from)return false;
     const n=eng.tasks();let kind=null;
     if(n>=nextHaz)kind=eng.rnd()<C.shroom?'shroom':'pot';
     else if(n>=nextBonus){
@@ -154,44 +155,61 @@ export function createArsenal(eng){
   }
   function stopSpell(){if(spell==='spots')spotsOn(false);spell=null;spellT=0}
 
-  /* ---------- looks: spots on the head, the big head, the shield bubble ---------- */
+  /* ---------- looks: the fly agaric hat, the big head, the shield bubble ---------- */
+  // F3b: spots on the face read as a rash, so the spell paints the hat instead: a red cap with white dots
   const spotSets=new Map();
+  let capMat=null,dotMat=null,dotGeo=null;
   function spotsOn(on){
-    const h=eng.hero();if(!h)return;
-    let set=spotSets.get(h.head);
+    const h=eng.hero();if(!h||!h.hat)return;
+    const hat=h.hat;let set=spotSets.get(hat);
     if(!set&&on){
-      set=new THREE.Group();set.name='spots';
-      const R=h.head.geometry.parameters.radius,g=new THREE.SphereGeometry(R*.2,10,6),m=toonMat(THREE,0xe0352b),w=toonMat(THREE,0xfffaf0);
-      // red and white dots in three rows below the hat, all round the head; the face (the −z cap: eyes, nose, mouth) stays clear
-      let i=0;
-      for(const u of [.28,0,-.28])for(let k=0;k<10;k++){
-        const a=k/10*Math.PI*2+(u?Math.PI/10:0);
-        if(Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))>Math.PI-.8)continue;    // a=π is the middle of the face
-        const r=Math.sqrt(1-u*u),d=new THREE.Mesh(g,i++%3?m:w);d.position.set(Math.sin(a)*r*R,u*R,Math.cos(a)*r*R);
-        d.scale.set(1,1,.3);d.lookAt(d.position.clone().multiplyScalar(2));d.raycast=()=>{};set.add(d);
-      }
-      h.head.add(set);spotSets.set(h.head,set);
+      capMat=capMat||toonMat(THREE,0xe0352b);dotMat=dotMat||toonMat(THREE,0xfffaf0);
+      const R=hat.geometry.parameters.radius;dotGeo=dotGeo||new THREE.SphereGeometry(1,10,6);
+      set={g:new THREE.Group(),mat:hat.material};set.g.name='spots';
+      // white dots on the upper half sphere of the hat (its own frame: the hat's flat scale.y squashes them with it)
+      const rows=[[1.2,1,.15],[.75,6,.13],[.32,9,.12]];   // [elevation, count, size × R]
+      rows.forEach(([el,n,sz],j)=>{for(let k=0;k<n;k++){
+        const a=k/n*Math.PI*2+j*.4,c=Math.cos(el),d=new THREE.Mesh(dotGeo,dotMat);
+        d.position.set(Math.sin(a)*c*R*1.01,Math.sin(el)*R*1.01,Math.cos(a)*c*R*1.01);
+        d.scale.set(sz*R,sz*R,sz*R*.35);d.lookAt(d.position.clone().multiplyScalar(2));
+        d.userData.noOutline=true;d.raycast=()=>{};set.g.add(d);
+      }});
+      hat.add(set.g);spotSets.set(hat,set);
     }
-    if(set)set.visible=on;
+    if(!set)return;
+    set.g.visible=on;hat.material=on?capMat:set.mat;
   }
   function bighead(k){const h=eng.hero();if(h)h.headPivot.scale.setScalar(k)}
   let shield=null;
+  // F3b: easier to see — a denser bubble, a thicker gold ring and a soft glow round it (additive, fades outwards)
+  const BUBBLE=.24,RING=[.95,.6,.55,1];   // opacity at full strength: bubble; ring, its dark edge, glow, sparkles
+  function glowTex(){
+    const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+    const gr=x.createRadialGradient(64,64,40,64,64,64);
+    gr.addColorStop(0,'rgba(255,214,110,0)');gr.addColorStop(.35,'rgba(255,214,110,.9)');gr.addColorStop(1,'rgba(255,214,110,0)');
+    x.fillStyle=gr;x.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);
+  }
   function showShield(a){
     if(!shield&&a>0){
-      // a see-through golden bubble and its outline: a ring that always faces the camera, with a few sparkles on it
+      // a see-through golden bubble and its outline: a ring that always faces the camera, a glow and a few sparkles on it
       const g=new THREE.Group();g.name='shield';
-      g.add(new THREE.Mesh(new THREE.SphereGeometry(1.15,28,18),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:.16,depthWrite:false})));
+      g.add(new THREE.Mesh(new THREE.SphereGeometry(1.15,28,18),new THREE.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:BUBBLE,depthWrite:false})));
       const ring=new THREE.Group();g.add(ring);g.userData.ring=ring;
-      ring.add(new THREE.Mesh(new THREE.TorusGeometry(1.17,.055,8,48),new THREE.MeshBasicMaterial({color:0xffc02e,transparent:true,opacity:.9,depthWrite:false})));
-      ring.add(new THREE.Mesh(new THREE.TorusGeometry(1.24,.02,6,48),new THREE.MeshBasicMaterial({color:0x8a4a00,transparent:true,opacity:.6,depthWrite:false})));
-      const sg=new THREE.OctahedronGeometry(.09,0),sm=new THREE.MeshBasicMaterial({color:0xfff6c8,transparent:true,opacity:1,depthWrite:false});
-      for(let k=0;k<6;k++){const a=k/6*Math.PI*2+.3,s=new THREE.Mesh(sg,sm);s.position.set(Math.cos(a)*1.17,Math.sin(a)*1.17,.05);ring.add(s)}
+      ring.add(new THREE.Mesh(new THREE.TorusGeometry(1.17,.1,10,56),new THREE.MeshBasicMaterial({color:0xffc02e,transparent:true,opacity:RING[0],depthWrite:false})));
+      ring.add(new THREE.Mesh(new THREE.TorusGeometry(1.29,.025,6,56),new THREE.MeshBasicMaterial({color:0x8a4a00,transparent:true,opacity:RING[1],depthWrite:false})));
+      const glow=new THREE.Mesh(new THREE.PlaneGeometry(3.4,3.4),new THREE.MeshBasicMaterial({map:glowTex(),transparent:true,opacity:RING[2],depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+      glow.position.z=-.02;ring.add(glow);
+      const sg=new THREE.OctahedronGeometry(.11,0),sm=new THREE.MeshBasicMaterial({color:0xfff6c8,transparent:true,opacity:RING[3],depthWrite:false});
+      for(let k=0;k<6;k++){const a=k/6*Math.PI*2+.3,s=new THREE.Mesh(sg,sm);s.position.set(Math.cos(a)*1.17,Math.sin(a)*1.17,.08);ring.add(s)}
       g.traverse(o=>{o.raycast=()=>{}});g.renderOrder=5;
       eng.scene.add(g);shield=g;
     }
     if(!shield)return;
     shield.visible=a>0;
-    if(a>0){shield.children[0].material.opacity=.16*a;shield.userData.ring.children.forEach((m,i)=>{m.material.opacity=(i===1?.6:i?1:.9)*a})}
+    if(a>0){
+      shield.children[0].material.opacity=BUBBLE*a;
+      const ch=shield.userData.ring.children;ch.forEach((m,i)=>{m.material.opacity=RING[Math.min(i,3)]*a});
+    }
   }
 
   /* every frame; flying: the round goes on (the timers run) */
@@ -222,5 +240,5 @@ export function createArsenal(eng){
   return {reset,fill,put,hit,update,end,
     get hearts(){return hearts},set hearts(v){hearts=Math.max(0,Math.min(A().hearts,v));eng.hud(hearts)},
     get shield(){return shieldT},get spell(){return spell},
-    cast,info:()=>({hearts,shield:+shieldT.toFixed(2),shown:!!(shield&&shield.visible),spots:!!(spotSets.get(eng.hero()&&eng.hero().head)||{}).visible,head:+headK.toFixed(2),spell,spellT:+Math.max(0,spellT).toFixed(2),nextHaz,nextBonus,...st,log:log.slice()})};
+    cast,info:()=>({hearts,shield:+shieldT.toFixed(2),shown:!!(shield&&shield.visible),spots:!!((spotSets.get(eng.hero()&&eng.hero().hat)||{}).g||{}).visible,head:+headK.toFixed(2),spell,spellT:+Math.max(0,spellT).toFixed(2),nextHaz,nextBonus,...st,log:log.slice()})};
 }
