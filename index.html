@@ -144,6 +144,7 @@ body.flying .hud,body.flying #fire,body.flying #horn,body.flying #micBtn,body.fl
 @keyframes runBlink{from{opacity:1}to{opacity:.25}}
 #runPad button.coach{background:#ffe680;animation:runGlow .7s ease-in-out infinite alternate}
 @keyframes runGlow{from{box-shadow:0 6px 0 rgba(20,50,74,.3),0 0 0 0 rgba(255,200,40,.95)}to{box-shadow:0 6px 0 rgba(20,50,74,.3),0 0 0 22px rgba(255,200,40,0)}}
+#runAskL.ask,#tgtL.ask{background:#4f7cf0}   /* L1: the letter is not shown: '?' or an ear, a calm blue, not the letter's red */
 #runAskL{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-size:42px;line-height:1;color:#fff;background:var(--red);box-shadow:inset 0 -5px 0 rgba(0,0,0,.18)}
 #runEndStars{font-size:30px;font-weight:900;margin:-8px 0 0;color:var(--ink)}
 #runEndStars[hidden]{display:none}
@@ -354,7 +355,7 @@ import {createTrail} from './js/trail.js?v=dev';
 import {createProgress} from './js/progress.js?v=dev';
 import {createLearn,LEARN_CFG,LEARN_ORDER} from './js/learn.js?v=dev';
 import {createStations} from './js/stations.js?v=dev';
-import {createRunner} from './js/runner.js?v=dev';
+import {createRunner,ASK_MARK} from './js/runner.js?v=dev';
 import {createLocations} from './js/locations.js?v=dev';
 import {LOCATIONS} from './js/locations/index.js?v=dev';
 import {createVoiceQueue} from './js/voice-queue.js?v=dev';
@@ -2277,13 +2278,13 @@ function hitFx(e){
     L.state='wob';L.t=.7;L.cool=1.6;
     if(me){
       if(!e.r){car.v=-Math.sign(car.v||1)*Math.max(3,Math.abs(car.v)*.4);car.x-=e.nx*.8;car.z-=e.nz*.8}
-      if(target)say('wrong',{d:target},saySoon);showCard(L.d,'bad');badSnd();if(!e.r)LEARN.miss(PROGRESS.miss(L.d));
+      if(target){say('wrong',{d:target},saySoon);tgtLvl='show';tgtText()}showCard(L.d,'bad');badSnd();if(!e.r)LEARN.miss(PROGRESS.miss(L.d));
     }
   }
 }
 function setTarget(li,fresh){
   const L=letters[li];if(!L)return;
-  target=L.d;lastT=target;$('#tgtL').textContent=target[0];hintT=0;hintOn=false;say(fresh?'new':'task',{d:target},saySoon);PROGRESS.start(target);
+  target=L.d;lastT=target;hintT=0;hintOn=false;tgtLvl=fresh||!learning()?'show':LEARN.level(target[0],true);tgtText();say(fresh?'new':'task',{d:target},saySoon);PROGRESS.start(target);
 }
 /* the letter to find lands somewhere on the whole island, far from every player */
 function farSpot(L){
@@ -2318,7 +2319,7 @@ function updFind(dt){
   // S2.3: the next letter waits (at most 3 s more) until the word and the praise for the last one are said
   if(nextT>0){if(isClient())return;nextT-=dt;if(nextT<=0){if(VOICEQ.busy()&&voiceT<3){voiceT+=dt;nextT=1e-6}else{voiceT=0;nextTarget()}}return}
   if(!target)return;
-  hintT+=dt;
+  hintT+=dt;tgtText();
   const show=hintOn||hintT>25,cp=$('#compass');cp.classList.toggle('on',show);
   if(show){
     const L=targetLetter();if(!L)return;
@@ -2332,6 +2333,14 @@ function updFind(dt){
    its events are marked src 'flight'. flightOn is set by the runner through LESSON below. */
 let flightOn=false;
 const learning=()=>!net&&(mode==='find'||flightOn);
+/* L1: the «Найди» chip: the letter, or '?' (late: the letter comes with the hint — the button or the compass after 25 s),
+   or an ear (hide: only the hint button brings the letter). Network games and «Катаемся» always show it */
+let tgtLvl='show';
+function tgtText(){
+  if(!target)return;
+  const on=tgtLvl==='show'||hintOn||tgtLvl==='late'&&hintT>25,t=on?target[0]:ASK_MARK[tgtLvl],e=$('#tgtL');
+  if(e.textContent!==t){e.textContent=t;e.classList.toggle('ask',!on);$('#targetBox').dataset.level=on?'show':tgtLvl}
+}
 const PROGRESS=createProgress({get lang(){return lang},get active(){return learning()},get hint(){return !flightOn&&(hintOn||hintT>25)},get elapsed(){return flightOn?RUNNER.taskSec:hintT},get src(){return flightOn?'flight':'island'},learn:()=>LEARN,debug:/[?&]debug/.test(location.search)});
 /* S3.2: Leitner boxes and the open letter set, same scope as PROGRESS (js/learn.js) */
 const LEARN=createLearn({progress:PROGRESS,rnd:RNG.stream('learn'),get lang(){return lang},get active(){return learning()},alpha:lg=>lg==='en'?EN:RU});
@@ -2352,6 +2361,7 @@ const LESSON={
   start:d=>PROGRESS.start(d),
   found:d=>LEARN.found(PROGRESS.found(d,false)),
   miss:d=>LEARN.miss(PROGRESS.miss(d)),
+  level:d=>LEARN.level(d[0],true),slip:d=>LEARN.slip(d[0]),   // L1: how much the chip shows; a missed row
   celebrate:d=>{fanfareSnd();showCard(d,'good',Tx().newL)},
 };
 const RUNNER=createRunner({THREE,renderer,rnd:RNG.stream('runner'),now:CLOCK.now,say,hush:()=>PHRASES.hush(),voiceLeft:()=>VOICEQ.left(),tone:(...a)=>tone(...a),get gfx(){return gfxLvl},get view(){return runView},get theme(){return runTheme},lesson:LESSON});
@@ -2399,7 +2409,7 @@ function startGame(){
   $('#scoreL').textContent=mode==='free'?Tx().hit:Tx().got;
   $('#targetBox').hidden=mode==='free';$('#compass').classList.remove('on');
   running=true;hornCool=0;document.body.classList.remove('menu');updCar(0);updCam(0,true);savePrefs();
-  if(mode!=='free'){if(!isClient()&&!target&&nextT<=0)nextT=.5;else if(target)$('#tgtL').textContent=target[0]}else say('start',{},saySoon);
+  if(mode!=='free'){if(!isClient()&&!target&&nextT<=0)nextT=.5;else if(target)tgtText()}else say('start',{},saySoon);
 }
 $('#go').addEventListener('click',()=>goClick());
 $('#menuBtn').addEventListener('click',()=>{STATIONS.reset();running=false;document.body.classList.add('menu');quiet();for(const k in inp)inp[k]=0});
@@ -2681,11 +2691,11 @@ function clientData(d){
       lang=d.lang==='en'?'en':'ru';mode=['find','race'].includes(d.mode)?d.mode:'free';applyTexts();
       if(builtLang!==lang)buildLetters();
       if(!first){score=d.score|0;setBoard(d.sc);applySnap(d.L);for(const [i,x,z] of d.D||[]){const o=findObst(i,x,z);if(o&&!o.dead)hideInst(o)}
-        target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target)$('#tgtL').textContent=target[0];
+        target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target){tgtLvl='show';tgtText()}
         $('#scoreL').textContent=mode==='free'?Tx().hit:Tx().got;$('#targetBox').hidden=mode==='free';updNetUI();break}
       score=d.score|0;setBoard(d.sc);applySnap(d.L);
       for(const [i,x,z] of d.D||[]){const o=findObst(i,x,z);if(o&&!o.dead)hideInst(o)}
-      target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target)$('#tgtL').textContent=target[0];
+      target=d.target>=0&&letters[d.target]?letters[d.target].d:null;if(target){tgtLvl='show';tgtText()}
       updNetUI();startGame();showBanner(Tx().youAre(d.num)+'!');
       if(target)later(()=>{if(target)say('task',{d:target},saySoon)},900);
       break;}

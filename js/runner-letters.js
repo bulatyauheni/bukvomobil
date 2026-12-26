@@ -18,6 +18,8 @@
 //   start(d) / found(d) / miss(d, asked)   PROGRESS.start, LEARN.found(PROGRESS.found), LEARN.miss(PROGRESS.miss)
 //   celebrate(d)     the island's new-letter party: fanfare and the "New letter!" card
 //   line(id, d)      optional (W1): → [line id, params] to say a task line its own way, or null
+//   level(d)         optional (L1): → 'show' | 'late' | 'hide', how much the chip shows this task (LEARN.level, take)
+//   slip(d)          optional (L1): a row of d went by uncaught — show it again in its next tasks (LEARN.slip)
 // eng (from runner.js): setSlot(slot, kind, d), lanes, rnd, speed(), feel(name),
 //   onRight(slot), onWrong(slot), t() (round time).
 //
@@ -54,7 +56,7 @@ export const TASK_CFG={
   minShow:3,         // the letters must show at least this many seconds before the rider (checked, see minShow)
   minGap:3.2,        // S2.3: s at least between two showings, however short the phrases are
   freshShow:4.5,     // S2.3: a new letter's line is longer ("New letter!" first): its row is this far, if there is one
-  hintAfter:1.5,     // s after the letters show with no move: "Fly right/left!"
+  hintAfter:1.5,     // s after the letters show with no move: "Fly right/left!" (L1: and a 'late' chip gets its letter)
   coachTasks:3,      // F2b: the first tasks of every flight are coached (arrow + lit button)
   failsBack:2,       //   coaching comes back after this many failures in a row (missed rows or wrong letters)
   rightsOut:2,       //   and goes out after this many right letters in a row
@@ -70,11 +72,12 @@ export function createLetterTasks(eng,lesson){
     since=0,            // round time when the current task first showed (for the progress time)
     shownT=0,shownMv=0,hinted=false,   // this showing: round time, eng.moves() then, the hint was checked
     hintSaid=false,     // the voice hint was given for this task (once a task)
+    level='show',revealed=true,   // L1: how much the chip shows this task (lesson.level), and whether the letter is on it
     first=false,        // the child's first flight
     back=false,fails=0,rights=0,   // coaching came back; failures / right letters in a row
     st;                 // counters for the hook
   function reset(o={}){
-    target=null;armed=null;reason='first';fresh=false;since=0;shownT=0;shownMv=0;hinted=false;hintSaid=false;
+    target=null;armed=null;reason='first';fresh=false;since=0;shownT=0;shownMv=0;hinted=false;hintSaid=false;level='show';revealed=true;
     first=!!o.first;back=false;fails=0;rights=0;
     st={asked:0,tasks:0,right:0,wrong:0,missed:0,hints:0,coached:0,inLane:0,minShow:Infinity,log:[]};
   }
@@ -118,16 +121,18 @@ export function createLetterTasks(eng,lesson){
     r.coach=st.tasks<=C.coachTasks||back;if(r.coach)st.coached++;
     if(at.lane===at.rider)st.inLane++;
     const show=-r.s/eng.speed();st.minShow=Math.min(st.minShow,show);
-    st.log.push({t:+eng.t().toFixed(2),k:target[0],why:reason,show:+show.toFixed(2),task:st.tasks,lane:at.lane,rider:at.rider,near:at.near,coach:r.coach});
     shownT=eng.t();shownMv=eng.moves();hinted=false;
     const n=target;
     if(reason==='first'||reason==='right'){
+      // L1: a new letter is always shown; otherwise the lesson says how much (a task of it starts: take = true)
+      level=fresh||!lesson.level?'show':lesson.level(n);revealed=level==='show';
       lesson.start(n);since=eng.t();
       if(fresh)lesson.celebrate(n);
       say(fresh?'new':'task',n);
       fresh=false;
     }
     // after a wrong letter or a missed row the voice has already asked again (see hit, passed)
+    st.log.push({t:+eng.t().toFixed(2),k:target[0],why:reason,show:+show.toFixed(2),task:st.tasks,lane:at.lane,rider:at.rider,near:at.near,coach:r.coach,level});
     return true;
   }
   /* a new task's phrases replace whatever still waits in the queue */
@@ -154,28 +159,37 @@ export function createLetterTasks(eng,lesson){
       lesson.found(target);eng.onRight(s);
     }else if(s.d){
       r.result='wrong';st.wrong++;fail();
-      lesson.miss(s.d,target);eng.onWrong(s);
+      lesson.miss(s.d,target);eng.onWrong(s);shown();
       say('wrong',target);
     }
   }
   function fail(){rights=0;if(++fails>=C.failsBack)back=true}
+  /* L1: after a mistake or a missed row the letter is on the chip again (the lesson shows it in the next tasks too) */
+  function shown(){level='show';revealed=true}
   /* the armed row passed the rider: next task, or the same one again */
   function passed(r){
     if(r!==armed)return;
     armed=null;
     if(r.result==='right'){reason='right';choose()}
     else if(r.result==='wrong')reason='wrong';
-    else{reason='missed';st.missed++;fail();say('again',target)}
+    else{reason='missed';st.missed++;fail();shown();if(lesson.slip)lesson.slip(target);say('again',target)}
   }
-  /* every frame while flying: the hint, once a showing, if the child has not moved since the letters showed */
+  /* every frame while flying: the hint, once a showing, if the child has not moved since the letters showed.
+     L1: at the same moment a 'late' chip gets its letter; together they are one hint */
   function tick(){
     next();
-    if(!armed||armed.result||hinted||hintSaid||!target||eng.t()-shownT<C.hintAfter||eng.moves()!==shownMv)return;
-    const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
-    if(!s)return;
-    hinted=true;
-    const dir=Math.sign(s.lane-eng.lane());if(!dir)return;   // already in the right lane: nothing to say
-    hintSaid=true;st.hints++;st.log.push({t:+eng.t().toFixed(2),k:target[0],why:'hint',dir,task:st.tasks});
+    if(!armed||armed.result||!target||eng.t()-shownT<C.hintAfter||eng.moves()!==shownMv)return;
+    const reveal=level==='late'&&!revealed;
+    let dir=0;
+    if(!hinted&&!hintSaid){
+      const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
+      if(s){hinted=true;dir=Math.sign(s.lane-eng.lane())}   // 0: already in the right lane, nothing to say
+    }
+    if(!reveal&&!dir)return;
+    if(reveal)revealed=true;
+    st.hints++;st.log.push({t:+eng.t().toFixed(2),k:target[0],why:'hint',dir,reveal,task:st.tasks});
+    if(!dir)return;
+    hintSaid=true;
     const row=armed,mv=shownMv;
     // stale if the child moves or the row is done before the queue gets to it
     eng.say(dir<0?'hint.left':'hint.right',{},{ok:()=>armed===row&&!row.result&&eng.moves()===mv});
@@ -189,9 +203,11 @@ export function createLetterTasks(eng,lesson){
     const s=armed.slots.find(s=>s.d&&s.d[0]===target[0]);
     return s?Math.sign(s.lane-eng.lane()):0;
   }
-  return {reset,row,hit,passed,drop,tick,coachDir,
+  /* L1: what the chip shows: {level, shown} — shown: the letter is on it */
+  const ask=()=>({level,shown:revealed||level==='show'});
+  return {reset,row,hit,passed,drop,tick,coachDir,ask,
     get target(){return target},get armed(){return armed},get count(){return st.tasks},
     taskSec:()=>Math.max(0,eng.t()-since),
     info:()=>({target:target&&target[0],armedLane:armed?(armed.slots.find(s=>s.d&&target&&s.d[0]===target[0])||{}).lane:null,
-      armedS:armed?+armed.s.toFixed(2):null,first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
+      armedS:armed?+armed.s.toFixed(2):null,...ask(),first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
 }
