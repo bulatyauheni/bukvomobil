@@ -59,7 +59,7 @@
 | `js/runner-face.js` | лицо героя полёта (F1b): нарисованная на canvas маска на голове и таблица эмоций `EMOTIONS` | импортирует `js/runner.js`; снаружи — `RUNNER.face` |
 | `js/runner-letters.js` | F2: задания полёта — какой ряд получает буквы, верная/неверная/пропущенный ряд, голос. Что загадать и как считать — через `ctx.lesson` (learn и progress) | импортирует `js/runner.js` |
 | `js/locations.js` | W1: движок локаций — реестр, станция, режим «окошко → полёт», слово, предметы, progress локации. Подробно — раздел «Локации» | `const LOCS=createLocations({THREE,stations,runner,progress,phrases,say,T,lesson,entry,celebrate,car,lang})`, `LOCATIONS.forEach(L=>LOCS.register(L))` |
-| `js/locations/` | W1: данные локаций (`yaga.js` — избушка), их модели (`yaga-models.js`: Яга-преследователь, кот, шапка, метла, плащ) и список `index.js` | импортирует `index.html` (`LOCATIONS`) и `tools/tts.mjs` (голоса хозяев) |
+| `js/locations/` | W1: данные локаций (`yaga.js` — избушка), их модели (`yaga-models.js`: Яга-преследователь, кот, шляпа, метла, плащ) и список `index.js` | импортирует `index.html` (`LOCATIONS`) и `tools/tts.mjs` (голоса хозяев) |
 | `js/location-window.js` | W1: окошко локации — «За чем летим?» и «Как летим?», мышь и клавиши, автостарт через 8 с | импортирует `js/locations.js` |
 | `js/runner-word.js` | W1: сбор слова в полёте — урок поверх обычного: буквы слова по порядку, слоты на экране, праздник | импортирует `js/locations.js` |
 | `js/wear.js` | W1: выигранное — на герое полёта (по местам `hero.anchors`) и на крыше машины острова | импортирует `js/locations.js` |
