@@ -39,7 +39,7 @@ const SOUND = ' Says one single short consonant sound only, crisp, the way it be
 const IPA = { Б: 'b', В: 'vʋ', Г: 'gɡ', Д: 'd', Ж: 'ʐʒ', З: 'z', Й: 'j', К: 'k', Л: 'lɫ', М: 'm', Н: 'n', П: 'p', Р: 'rɾ', С: 's', Т: 't', Ф: 'f', Х: 'xχh', Ц: ['ts'], Ч: ['tɕ', 'tʃ'], Ш: 'ʂʃ', Щ: 'ɕʃ' };
 
 /* W1: who says a phrase. Letters, words, tasks and praise are Lumi's; a location's host says its own lines (host.lines)
-   in its own voice (host.voice: a Gemini voice name and a style). Read from the data files in js/locations/ (plain data,
+   in its own voice (host.voice: a Gemini voice name and a style), and names its items (W1v). Read from the data files in js/locations/ (plain data,
    no imports, so they load here as they are). → Map id → {speaker, voice, style} */
 export async function loadSpeakers(list) {
   if (!list) {
@@ -52,7 +52,9 @@ export async function loadSpeakers(list) {
 }
 export function speakersOf(list) {
   const out = new Map();
-  for (const L of list) for (const id of Object.values(L.host.lines)) out.set(id, { speaker: L.host.speaker, voice: L.host.voice.name, style: L.host.voice.style });
+  // W1v: the host also names each item of its shop in the window: item.<location>.<item> (js/locations.js itemLine)
+  for (const L of list) for (const id of [...Object.values(L.host.lines), ...(L.shop || []).map(it => `item.${L.id}.${it.id}`)])
+    out.set(id, { speaker: L.host.speaker, voice: L.host.voice.name, style: L.host.voice.style });
   return out;
 }
 /* what a recording was made from (the smoke test checks it against the catalogue). A host's line (sp: its speaker)

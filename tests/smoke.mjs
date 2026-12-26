@@ -496,25 +496,34 @@ try {
   });
   // T1: on the virtual clock the circle launches exactly after 2 s (± one 0.05 s step), then the fade
   const tLaunch = await until(page, () => window.__g.stations.info().phase !== 'idle', null, 3);
-  // W1: the circle opens the hut's window (no ?dev); with no key pressed the lit card starts by itself after 8 s, on both screens
+  // W1/W1v: the circle opens the hut's window (no ?dev): one screen, the items round the hero, the goal empty («free
+  // flight»); the countdown waits while the host speaks, then the goal starts by itself after 8 s
   const tWin = ok(tLaunch) ? await until(page, () => window.__g.stations.info().phase === 'on' && window.__g.locations.info('yaga').window.open, null, 1) : null;
   must(ok(tLaunch) && Math.abs(tLaunch - 2) <= STEP + 1e-6 && ok(tWin), 'W1: без ?dev 2 с в круге открывают окошко избушки (2 с ± шаг 0,05 с)',
     `в круге ${tLaunch} с, затемнение ${tWin} с`);
   const w0 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), runner: window.__g.runner.active,
-    labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent), title: document.querySelector('#locWin h2').textContent }));
-  check(w0.window.screen === 'what' && w0.title === 'За чем летим?' && JSON.stringify(w0.labels) === JSON.stringify(['Просто полетать', 'КОТ', 'ШЛЯПА', 'МЕТЛА', 'ПЛАЩ'])
-    && w0.window.sel === 0 && !w0.runner, 'W1: окошко «За чем летим?» — «Просто полетать», КОТ, ШЛЯПА, МЕТЛА, ПЛАЩ; горит «Просто полетать», полёта ещё нет', JSON.stringify({ title: w0.title, labels: w0.labels, sel: w0.window.sel }));
+    labels: [...document.querySelectorAll('#locWin .bub .lbl')].map(e => e.textContent), goal: document.querySelector('#locWin .go .glbl').textContent,
+    viewLabels: [...document.querySelectorAll('#locWin .vw span')].map(e => e.textContent), lit: document.querySelector('#locWin .vw.on').dataset.id,
+    dashed: [...document.querySelectorAll('#locWin .bub')].every(b => !b.classList.contains('won') && getComputedStyle(b.querySelector('.orb')).borderStyle === 'dashed'),
+    star: !!document.querySelector('#locWin .scroll .star') && !document.querySelector('#locWin .scroll b'), cv: !!document.querySelector('#locWin .stage canvas') }));
+  check(JSON.stringify(w0.labels) === JSON.stringify(['КОТ', 'ШЛЯПА', 'МЕТЛА', 'ПЛАЩ']) && w0.goal === 'Свободный полёт' && w0.window.item === null && w0.dashed && w0.star
+    && JSON.stringify(w0.viewLabels) === JSON.stringify(['Удираем', 'Сзади', 'Атакуем']) && w0.lit === 'flee' && !w0.runner,
+    'W1v: окошко — один экран: КОТ, ШЛЯПА, МЕТЛА, ПЛАЩ пунктиром, кнопка «Свободный полёт», в свитке звезда; значки Удираем, Сзади, Атакуем (горит «Удираем»); полёта нет',
+    JSON.stringify({ labels: w0.labels, goal: w0.goal, item: w0.window.item, dashed: w0.dashed, star: w0.star, views: w0.viewLabels, lit: w0.lit }));
+  check(w0.cv && w0.stage.on && w0.stage.host && JSON.stringify(w0.stage.worn) === '[]', 'W1v: в окошке 3D-герой на облаке и Баба-Яга, на герое ничего нет', JSON.stringify(w0.stage));
+  // W1v: the countdown does not run while the host speaks
+  const talk0 = await page.evaluate(() => ({ busy: window.__g.voiceQ.busy(), ...window.__g.locations.info('yaga').window }));
   check(await heard(['Ой, кто ко мне прилетел?', 'Что добудем, внучок?'], 0), 'W1: Баба-Яга встречает голосом: «Ой, кто ко мне прилетел?» … «Что добудем, внучок?»', JSON.stringify(await spokenFrom(0)));
+  const talk1 = await page.evaluate(() => ({ busy: window.__g.voiceQ.busy(), ...window.__g.locations.info('yaga').window }));
+  check(talk0.busy && talk0.paused && talk0.left === 8 && talk1.busy && talk1.paused && talk1.left === 8,
+    'W1v: пока звучит фраза Яги, автостарт не начинается (кольцо стоит на 8 с)', JSON.stringify({ talk0, talk1 }));
   await draw(page); await page.waitForTimeout(300);
-  await shot(page, 'w1-window.png', 'окошко избушки: за чем летим');
-  // the countdown is game time from the window's opening; waiting for the voice above moved the clock already
-  const left0 = await page.evaluate(() => window.__g.locations.info('yaga').window.left);
-  const tHow = await until(page, () => window.__g.locations.info('yaga').window.screen === 'how', null, 9);
-  const how = await page.evaluate(() => ({ ...window.__g.locations.info('yaga').window, title: document.querySelector('#locWin h2').textContent, labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent) }));
-  const tOn = ok(tHow) ? await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 9) : null;
-  check(ok(tHow) && Math.abs(tHow - left0) <= STEP + 1e-6 && ok(tOn) && Math.abs(tOn - 8) <= STEP + 1e-6 && how.title === 'Как летим?'
-    && JSON.stringify(how.labels) === JSON.stringify(['Удираем', 'Сзади', 'Атакуем']) && how.sel === 0,
-    'W1: без нажатий выбор стартует сам через 8 с: «Просто полетать» → «Как летим?» (Удираем, Сзади, Атакуем; горит «Удираем») → полёт', JSON.stringify({ left0, tHow, tOn, how }));
+  await shot(page, 'w1-window.png', 'окошко избушки: ничего не собрано');
+  const tQuiet = await until(page, () => !window.__g.voiceQ.busy(), null, 12);
+  const tOn = ok(tQuiet) ? await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 9) : null;
+  const on0 = await page.evaluate(() => ({ view: window.__g.runner.view, word: window.__g.locations.info('yaga').word, last: window.__g.progress.loc('yaga').last }));
+  check(ok(tQuiet) && ok(tOn) && Math.abs(tOn - 8) <= STEP + 1e-6 && on0.view === 'flee' && on0.word === null && on0.last.item === null,
+    'W1v: Яга договорила — через 8 с без нажатий пустая кнопка сама запускает свободный полёт («Удираем», без слова)', JSON.stringify({ tQuiet, tOn, ...on0 }));
   must(ok(tOn), 'F2: окошко запустило полёт');
   // S2.3: the first letters show once the call to the circle has been said
   must(ok(await until(page, () => window.__g.runner.task().armedS !== null, null, 8)), 'F2: в полёте появилось первое задание');
@@ -811,16 +820,24 @@ try {
   const tRest = await until(page, () => window.__g.stations.info().phase !== 'idle', null, 2);
   must(ok(tRest) && Math.abs(1.2 + tRest - 2) <= STEP + 1e-6 && ok(await until(page, () => window.__g.stations.current === 'yaga' && window.__g.locations.info('yaga').window.open, null, 1)),
     'постояли в круге 2 с (± шаг 0,05 с) → окошко избушки', `ещё ${tRest} с после 1,2 с`);
-  // W1: the window from the keyboard: Enter on «Просто полетать», → to «Сзади», Enter → the flight in that view, remembered
-  await page.keyboard.press('Enter');
-  must(await page.evaluate(() => window.__g.locations.info('yaga').window.screen === 'how'), 'W1: Enter выбрал «Просто полетать» → экран «Как летим?»');
-  await page.keyboard.press('ArrowRight');
-  const selB = await page.evaluate(() => document.querySelector('#locWin .card.sel .lbl').textContent);
+  // W1v: the window from the keyboard, all the way: ↑ into the bubbles, ← to КОТ, Enter puts it into the goal; ↓ to
+  // the goal, ← ← to «Сзади», Enter; → → → to the ×, Enter empties the goal; Enter on the goal starts: a free flight «Сзади»
+  const K = async (key, n = 1) => { for (let i = 0; i < n; i++) await page.keyboard.press(key); return page.evaluate(() => window.__g.locations.info('yaga').window); };
+  const kb = {};
+  kb.up = await K('ArrowUp'); kb.left = await K('ArrowLeft'); kb.enter = await K('Enter');
+  kb.down = await K('ArrowDown'); kb.view = await K('ArrowLeft', 2); kb.pick = await K('Enter');
+  kb.x = await K('ArrowRight', 3); kb.clr = await K('Enter');
+  const kbSaved = await page.evaluate(() => window.__g.progress.loc('yaga').last);
+  check(kb.up.focus.row === 'ring' && kb.left.focus.k === 'cat' && kb.enter.item === 'cat' && kb.enter.scroll === '___' && kb.down.focus.k === 'go'
+    && kb.view.focus.k === 'view:behind' && kb.pick.view === 'behind' && kb.x.focus.k === 'clr' && kb.clr.item === null && kb.clr.focus.k === 'go' && kb.clr.scroll === null
+    && kbSaved.item === null && kbSaved.view === 'behind',
+    'W1v: с клавиатуры: ↑ ← Enter — КОТ в кнопке (свиток ___); ↓ ← ← Enter — «Сзади»; → → → Enter — × вернул «Свободный полёт»; выбор сразу в progress',
+    JSON.stringify({ ...Object.fromEntries(Object.entries(kb).map(([k, v]) => [k, { f: v.focus.k, item: v.item, view: v.view, scroll: v.scroll }])), kbSaved }));
   await page.keyboard.press('Enter');
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'постояли в круге и выбрали → начался полёт на метле');
-  const viewB = await page.evaluate(() => ({ view: window.__g.runner.view, last: window.__g.progress.loc('yaga').last, saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga.last }));
-  check(selB === 'Сзади' && viewB.view === 'behind' && viewB.last.view === 'behind' && viewB.last.item === null && viewB.saved.view === 'behind',
-    'W1: стрелка → «Сзади», Enter — полёт в ракурсе «Сзади», выбор сохранён в progress', JSON.stringify({ selB, ...viewB }));
+  const viewB = await page.evaluate(() => ({ view: window.__g.runner.view, word: window.__g.locations.info('yaga').word, last: window.__g.progress.loc('yaga').last, saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga.last }));
+  check(viewB.view === 'behind' && viewB.word === null && viewB.last.view === 'behind' && viewB.last.item === null && viewB.saved.view === 'behind',
+    'W1v: Enter на кнопке — свободный полёт в ракурсе «Сзади», выбор сохранён в progress', JSON.stringify(viewB));
   await page.keyboard.press('Escape');
   must(ok(await until(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#runner').hidden, null, 3)),
     'Esc посреди полёта вернул на остров');
@@ -1249,12 +1266,24 @@ try {
     await page.evaluate(() => window.__g.progress.reset());
     await page.click('[data-mode="free"]');
     await page.click('#go');
-    // the window, by mouse: КОТ, then «Удираем»
+    // the window, by mouse: a tap on КОТ puts it into the goal (the host names it, the scroll shows its slots), the goal starts
     await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
     must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко избушки открылось');
-    await page.click('#locWin .card[data-k="1"]');
-    must(await page.evaluate(() => window.__g.locations.info('yaga').window.screen === 'how'), 'W1: щелчок по КОТ → «Как летим?»');
-    await page.click('#locWin .card[data-k="0"]');
+    await heard(['Что добудем, внучок?'], 0);
+    const sp0 = (await spokenFrom(0)).length;
+    await page.click('#locWin .bub[data-id="cat"]');
+    const tc0 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), goal: document.querySelector('#locWin .go .glbl').textContent,
+      slots: [...document.querySelectorAll('#locWin .scroll b')].map(b => b.textContent || '_').join(''), saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga }));
+    check(tc0.window.item === 'cat' && tc0.goal === 'КОТ' && tc0.slots === '___' && tc0.window.scroll === '___' && tc0.window.paused && tc0.saved.last.item === 'cat'
+      && await heard(['Кот! Чёрный, красивый. Соберём его буквы?'], sp0),
+      'W1v: щелчок по несобранному КОТ — кот в кнопке, Яга: «Кот! Чёрный, красивый. Соберём его буквы?», в свитке три пустых слота; выбор сохранён',
+      JSON.stringify({ item: tc0.window.item, goal: tc0.goal, slots: tc0.slots, paused: tc0.window.paused, last: tc0.saved.last, spoken: await spokenFrom(sp0) }));
+    check(tc0.stage.worn.length === 0 && tc0.worn.length === 0 && !tc0.window.items.find(x => x.id === 'cat').worn
+      && await page.evaluate(() => window.__g.progress.wear('yaga', 'hat', true) === false && window.__g.progress.wornOf('yaga').length === 0),
+      'W1v: несобранное надеть нельзя — на герое ничего, worn пуст', JSON.stringify({ stage: tc0.stage.worn, worn: tc0.worn }));
+    await draw(page); await page.waitForTimeout(700);
+    await shot(page, 'w1v-goal.png', 'окошко: КОТ в кнопке, свиток со слотами');
+    await page.click('#locWin .go');
     must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: КОТ, «Удираем» — полёт начался');
     const w1 = await W('yaga');
     const chipPic = await until(page, () => !document.querySelector('#runAsk').hidden, null, 12) !== null ? await page.evaluate(() => document.querySelector('#runAskP').textContent) : null;
@@ -1277,12 +1306,24 @@ try {
     const kept = await page.evaluate(() => ({ ...JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga, slotsHidden: !!document.querySelector('#runWord') && document.querySelector('#runWord').hidden }));
     check(kept.part.cat.ru.n === 2 && !kept.items.length && kept.slotsHidden,
       'W1: не успел — пойманные буквы сохранены (2 из 3), предмета ещё нет', JSON.stringify(kept));
-    // back again: the window lights КОТ (the last choice); the keyboard starts it; the word goes on from Т
+    // back again: КОТ is still in the goal (the last choice), the scroll shows К О _; Space with a bubble lit starts the
+    // goal once, the lit bubble is not tapped; the word goes on from Т
     await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
     must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко снова открылось');
-    const lit = await page.evaluate(() => document.querySelector('#locWin .card.sel .lbl').textContent);
-    await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
-    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: Enter, Enter — полёт начался');
+    const back2 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga').window, slots: [...document.querySelectorAll('#locWin .scroll b')].map(b => b.textContent || '_').join(''),
+      got: document.querySelectorAll('#locWin .scroll b.got').length }));
+    check(back2.item === 'cat' && back2.scroll === 'КО_' && back2.slots === 'КО_' && back2.got === 2, 'W1v: начатое слово — КОТ в кнопке, в свитке пойманные К и О на местах', JSON.stringify(back2));
+    await draw(page); await page.waitForTimeout(300);
+    await shot(page, 'w1v-word.png', 'окошко: начатое слово КОТ, в свитке К О _');
+    await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowRight');   // ШЛЯПА lit
+    const litS = await page.evaluate(() => window.__g.locations.info('yaga').window.focus.k);
+    const starts = await page.evaluate(() => { const r = window.__g.RUNNER, f = r.start; window.__starts = 0; r.start = (...a) => { window.__starts++; return f.apply(r, a); }; return typeof f; });
+    await page.keyboard.press('Space');
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1v: пробел — полёт начался');
+    const sp1 = await page.evaluate(() => ({ n: window.__starts, word: window.__g.locations.info('yaga').word.letters, last: window.__g.progress.loc('yaga').last, worn: window.__g.progress.wornOf('yaga'), open: window.__g.locations.info('yaga').window.open }));
+    check(litS === 'hat' && starts === 'function' && sp1.n === 1 && sp1.word === 'КОТ' && sp1.last.item === 'cat' && sp1.worn.length === 0 && !sp1.open,
+      'W1v: пробел при фокусе на ШЛЯПЕ — один старт, в кнопке остался КОТ, worn не изменился', JSON.stringify({ litS, ...sp1 }));
+    const lit = sp1.word;
     const res = await fly(() => window.__g.locations.info('yaga').word.done);
     await adv(page, .5);
     const w3 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), first: window.__g.runner.task().log[0].k, hero: window.__g.runner.hero.worn, saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga }));
@@ -1307,23 +1348,58 @@ try {
     await page.evaluate(() => { const g = window.__g, s = g.stations.list[0]; Object.assign(g.car, { x: s.x + 16, z: s.z + 16, h: .7, v: 0 }); g.snap(); g.adv(1); });
     check(carW.car.car.join() === 'yaga/cat' && carW.car.carRoof > 1, 'W1: на острове кот едет на крыше машины', JSON.stringify(carW.car));
     await shot(page, 'w1-car.png', 'машина с котом на крыше');
-    // the window shows КОТ won: a tick, not to be chosen again
-    await page.evaluate(() => window.__g.stations.enter('yaga'));
-    must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко с выигранным котом');
-    const won = await page.evaluate(() => { const c = document.querySelector('#locWin .card[data-k="1"]'); return { tick: !!c.querySelector('.tick'), off: c.disabled, sel: window.__g.locations.info('yaga').window.sel }; });
-    check(won.tick && won.off && won.sel === 0, 'W1: КОТ в окошке с галочкой, второй раз не выбирается; горит «Просто полетать»', JSON.stringify(won));
-    await page.keyboard.press('Escape');
-    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: Esc в окошке — назад на остров');
+    // W1v: the window shows КОТ won: solid, a tick, «твоё», worn; the goal is empty (a won item is not a goal)
+    const openY = async label => { await page.evaluate(() => window.__g.stations.enter('yaga')); must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), label); };
+    const escY = async label => { await page.keyboard.press('Escape'); must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), label); };
+    const bubOf = id => page.evaluate(id => { const b = document.querySelector(`#locWin .bub[data-id="${id}"]`), cs = getComputedStyle(b.querySelector('.orb')), I = window.__g.locations.info('yaga');
+      return { won: b.classList.contains('won'), worn: b.classList.contains('worn'), solid: cs.borderStyle === 'solid', tick: getComputedStyle(b.querySelector('.tick')).display !== 'none',
+        mine: getComputedStyle(b.querySelector('.mine')).display !== 'none' && b.querySelector('.mine').textContent, item: I.window.item, stage: I.stage.worn, wornP: I.worn,
+        saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga.worn, car: I.car.car }; }, id);
+    await openY('W1: окошко с выигранным котом');
+    const won = await bubOf('cat');
+    check(won.won && won.worn && won.solid && won.tick && won.mine === 'твоё' && won.item === null && won.stage.join() === 'yaga/cat',
+      'W1v: собранный КОТ — пузырь плотный, галочка, «твоё», кот на 3D-герое; кнопка пустая', JSON.stringify(won));
+    // a tap on a won thing takes it off and puts it on; kept in progress; everything off stays off after close and open
+    await page.click('#locWin .bub[data-id="cat"]');
+    const off = await bubOf('cat');
+    await escY('W1v: Esc — на остров');
+    await openY('W1v: окошко снова');
+    const off2 = await bubOf('cat');
+    check(!off.worn && off.won && off.stage.length === 0 && JSON.stringify(off.saved) === '[]' && off.car.length === 0 && !off2.worn && off2.stage.length === 0 && JSON.stringify(off2.saved) === '[]'
+      && await page.evaluate(() => window.__g.locations.info('yaga').window.item === null),
+      'W1v: щелчок по собранному КОТ снимает его (герой, машина, worn: []); закрыли и открыли — всё ещё снят', JSON.stringify({ off, off2 }));
+    await page.click('#locWin .bub[data-id="cat"]');
+    const onA = await bubOf('cat');
+    check(onA.worn && onA.stage.join() === 'yaga/cat' && onA.saved.join() === 'cat' && onA.car.join() === 'yaga/cat', 'W1v: ещё щелчок — КОТ снова надет и сохранён', JSON.stringify(onA));
+    // the ×: an empty goal is kept like an item
+    await page.click('#locWin .bub[data-id="hat"]');
+    const xBox = await page.evaluate(() => { const r = document.querySelector('#locWin .clr').getBoundingClientRect(), g = document.querySelector('#locWin .go').getBoundingClientRect();
+      const gap = Math.hypot(r.left + r.width / 2 - (g.left + g.width / 2), r.top + r.height / 2 - (g.top + g.height / 2)) - g.width / 2 - r.width / 2; return { w: r.width, h: r.height, gap: +gap.toFixed(1) }; });
+    await page.click('#locWin .clr');
+    const cleared = await page.evaluate(() => ({ ...window.__g.locations.info('yaga').window, goal: document.querySelector('#locWin .go .glbl').textContent, x: !document.querySelector('#locWin .clr').hidden }));
+    await escY('W1v: Esc — на остров');
+    await openY('W1v: окошко после ×');
+    const cl2 = await page.evaluate(() => ({ item: window.__g.locations.info('yaga').window.item, goal: document.querySelector('#locWin .go .glbl').textContent, last: window.__g.progress.loc('yaga').last }));
+    check(xBox.w >= 48 && xBox.h >= 48 && xBox.gap >= 8 && cleared.item === null && cleared.goal === 'Свободный полёт' && !cleared.x && cl2.item === null && cl2.goal === 'Свободный полёт' && cl2.last.item === null,
+      'W1v: × (≥ 48 px, в стороне от кнопки) вернул «Свободный полёт»; закрыли и открыли — кнопка пустая', JSON.stringify({ xBox, cleared: { item: cleared.item, goal: cleared.goal, x: cleared.x }, cl2 }));
+    await escY('W1: Esc в окошке — назад на остров');
+    // W1v: an old record without worn: everything won is worn; a new win writes the old ones down first and adds itself
+    const mw = await page.evaluate(() => {
+      const P = window.__g.progress; P.data.loc.old = { items: ['a', 'b'], part: {}, last: {} };
+      const before = P.wornOf('old'); P.own('old', 'c'); const after = P.wornOf('old'), rec = P.data.loc.old.worn.slice();
+      delete P.data.loc.old; P.save(); return { before, after, rec };
+    });
+    check(mw.before.join() === 'a,b' && mw.after.join() === 'a,b,c' && mw.rec.join() === 'a,b,c', 'W1v: старое сохранение без worn + новый выигрыш — надето всё старое и новое', JSON.stringify(mw));
 
     // a second location from data alone: another host (its own voice), word, no arsenal, one view, its own thing to wear
     const TOY = {
       id: 'toy', host: { name: { ru: 'Гном', en: 'Gnome' }, speaker: 'gnome', voice: { name: 'Puck', style: 'A cheerful little gnome.' }, lines: { hello: 'toy.hello', give: 'toy.give' } },
       station: { pad: 'mill', at: [0, 16], icon: '🍄', label: 'st_yaga', call: 'toy.call' },
       flight: { ride: 'broom', theme: 'sky', chaser: null, arsenal: null, views: ['behind'], view: 'behind' },
-      shop: [{ id: 'cap', word: { ru: 'ДОМ', en: 'HOME' }, pic: '🧢', wear: 'cap' }],
+      shop: [{ id: 'cap', word: { ru: 'ДОМ', en: 'HOME' }, pic: '🧢', wear: 'cap', gives: 'look' }],
     };
-    const TOY_TEXT = { ru: { 'toy.hello': 'Привет, я гном!', 'toy.give': 'Держи колпак!', 'toy.call': 'Заходи к гному!', 'collect.toy.cap': 'Собираем слово дом!', 'inword.toy.cap': 'Как в слове дом!', 'done.toy.cap': 'Собрали слово дом!' },
-      en: { 'toy.hello': "Hi, I'm a gnome!", 'toy.give': 'Here is your cap!', 'toy.call': 'Come see the gnome!', 'collect.toy.cap': "Let's spell home!", 'inword.toy.cap': 'Like in home!', 'done.toy.cap': 'We spelled home!' } };
+    const TOY_TEXT = { ru: { 'toy.hello': 'Привет, я гном!', 'toy.give': 'Держи колпак!', 'toy.call': 'Заходи к гному!', 'collect.toy.cap': 'Собираем слово дом!', 'inword.toy.cap': 'Как в слове дом!', 'done.toy.cap': 'Собрали слово дом!', 'item.toy.cap': 'Колпак! Для красоты.' },
+      en: { 'toy.hello': "Hi, I'm a gnome!", 'toy.give': 'Here is your cap!', 'toy.call': 'Come see the gnome!', 'collect.toy.cap': "Let's spell home!", 'inword.toy.cap': 'Like in home!', 'done.toy.cap': 'We spelled home!', 'item.toy.cap': 'A cap! Just for looks.' } };
     for (const lg in TOY_TEXT) Object.values(TOY_TEXT[lg]).forEach(t => TEST_TEXTS.add(t));
     await page.evaluate(([L, texts]) => {
       const g = window.__g;
@@ -1335,11 +1411,16 @@ try {
     must(ok(await until(page, () => window.__g.stations.list.some(s => s.id === 'toy' && s.visible), null, 1)), 'W1: игрушечная локация — круг на острове у мельницы');
     await page.evaluate(() => { window.__spoken.length = 0; const g = window.__g, s = g.stations.list.find(s => s.id === 'toy'); Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap(); });
     must(ok(await until(page, () => window.__g.locations.info('toy').window.open, null, 4)), 'W1: игрушечная локация — 2 с в круге открывают её окошко');
-    const tw = await page.evaluate(() => ({ labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent), screen: window.__g.locations.info('toy').window.screen }));
-    check(JSON.stringify(tw.labels) === '["Просто полетать","ДОМ"]' && await heard(['Привет, я гном!'], 0), 'W1: игрушечная — своё окошко (Просто полетать, ДОМ) и свой хозяин голосом',
-      JSON.stringify({ tw, spoken: await spokenFrom(0) }));
-    await page.click('#locWin .card[data-k="1"]');
-    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: игрушечная — один ракурс: экрана «Как летим?» нет, сразу полёт');
+    const tw = await page.evaluate(() => ({ labels: [...document.querySelectorAll('#locWin .bub .lbl')].map(e => e.textContent), views: document.querySelectorAll('#locWin .vw').length,
+      info: window.__g.locations.info('toy').window, stage: window.__g.locations.info('toy').stage }));
+    check(JSON.stringify(tw.labels) === '["ДОМ"]' && tw.views === 0 && tw.info.views.join() === 'behind' && !tw.stage.host && await heard(['Привет, я гном!'], 0),
+      'W1v: игрушечная — своё окошко (ДОМ), один ракурс — значков ракурса нет, хозяина-модели нет; свой хозяин голосом', JSON.stringify({ tw, spoken: await spokenFrom(0) }));
+    await page.click('#locWin .bub[data-id="cap"]');
+    check(await heard(['Колпак! Для красоты.'], 0), 'W1v: игрушечная — щелчок по ДОМ: гном говорит свою фразу предмета (item.toy.cap)', JSON.stringify(await spokenFrom(0)));
+    await draw(page); await page.waitForTimeout(700);
+    await shot(page, 'w1v-gnome.png', 'окошко гнома: один ракурс, без значков');
+    await page.keyboard.press('Space');
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: игрушечная — пробел, сразу полёт');
     const tf = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, hearts: r.hearts, heartsShown: !document.querySelector('#runHearts').hidden, chaser: !!r.chaser, word: window.__g.locations.info('toy').word }; });
     check(tf.view === 'behind' && tf.theme === 'sky' && tf.hearts === null && !tf.heartsShown && tf.word.letters === 'ДОМ',
       'W1: игрушечная — ракурс «Сзади», тема «Небо», без арсенала (сердечек нет), слово ДОМ', JSON.stringify(tf));
@@ -1668,14 +1749,14 @@ try {
     Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap();
     window.__w = { f0: window.__frames, g0: g.time, r0: performance.now(), maxV: 0, maxD: 0, maxHold: 0, launched: false };
   });
-  // W1: the circle opens the hut's window: Enter on «Просто полетать», Enter on the lit view
+  // W1v: the circle opens the hut's window: Enter on the lit goal («free flight») starts
   let st = await liveWait(d => d.flight || d.win, 3);
   if (st.win && !st.flight) {
-    await live.keyboard.press('Enter'); await live.keyboard.press('Enter');
+    await live.keyboard.press('Enter');
     await liveMark(); st = { ...await liveWait(d => d.flight, 3), maxV: st.maxV, maxD: st.maxD };
   }
   await live.evaluate(() => { window.__w.launched = true; });
-  check(st.flight && st.maxV < 5 && st.maxD < st.r, 'обычный режим: постояли в круге (скорость < 5, не выезжая) → окошко → Enter, Enter → начался полёт', JSON.stringify(st));
+  check(st.flight && st.maxV < 5 && st.maxD < st.r, 'обычный режим: постояли в круге (скорость < 5, не выезжая) → окошко → Enter → начался полёт', JSON.stringify(st));
   await liveMark();
   // a "not broken" check, not a measurement: on a slow CI machine the recordings may still be loading (S2.3c: 3 s was too tight)
   const vo = await liveWait(d => d.heard, 10);
