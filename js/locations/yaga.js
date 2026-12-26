@@ -26,7 +26,7 @@ export default {
   // emoji or a picture path (relative to the site root)
   shop:[
     {id:'cat',  word:{ru:'КОТ',  en:'CAT'},  pic:'🐈‍⬛',wear:'cat'},
-    {id:'hat',  word:{ru:'ШАПКА',en:'HAT'},  pic:'🎩',wear:'hat'},
+    {id:'hat',  word:{ru:'ШЛЯПА',en:'HAT'},  pic:'🎩',wear:'hat'},
     {id:'broom',word:{ru:'МЕТЛА',en:'BROOM'},pic:'🧹',wear:'broom'},
     {id:'cloak',word:{ru:'ПЛАЩ', en:'CLOAK'},pic:'🧥',wear:'cloak'},
   ],

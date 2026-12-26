@@ -1039,21 +1039,21 @@
  },
  "collect.yaga.hat": {
   "file": "collect.yaga.hat.mp3",
-  "dur": 2.98,
-  "hash": "a19d7b60640f",
-  "v": "795ab2a2"
+  "dur": 2.84,
+  "hash": "d98191ea6209",
+  "v": "377a876d"
  },
  "inword.yaga.hat": {
   "file": "inword.yaga.hat.mp3",
-  "dur": 2.49,
-  "hash": "e01be5565370",
-  "v": "fd091757"
+  "dur": 1.96,
+  "hash": "b46cc0991a31",
+  "v": "2a7928b1"
  },
  "done.yaga.hat": {
   "file": "done.yaga.hat.mp3",
-  "dur": 3.28,
-  "hash": "905e474afec9",
-  "v": "451e0bd2"
+  "dur": 3.23,
+  "hash": "b77b186be44e",
+  "v": "b0944d00"
  },
  "collect.yaga.broom": {
   "file": "collect.yaga.broom.mp3",
