@@ -97,9 +97,9 @@ export function createLocations(ctx){
       word=null;
       const it=choice.item&&L.shop.find(x=>x.id===choice.item);
       if(it&&!P.loc(L.id).items.includes(it.id)){
-        const letters=[...it.word[lg]],from=(P.loc(L.id).part[it.id]||{})[lg]||0;
+        const W=it.word[lg],letters=[...W],from=P.caught(L.id,it.id,lg,W);   // L1: a renamed word starts again
         word=createWordLesson(ctx.lesson,{letters,w:L.id+'.'+it.id,from,entry:ctx.entry,pic:it.pic,el:R.el,say:ctx.say,
-          onLetter:n=>P.part(L.id,it.id,lg,n),
+          onLetter:n=>P.part(L.id,it.id,lg,n,W),
           onDone:()=>{
             P.own(L.id,it.id);wear.hero(R.hero,worn());dressCar();
             if(ctx.celebrate)ctx.celebrate();

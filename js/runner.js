@@ -70,6 +70,8 @@ const VIS=.9;
 // V1: bloom (glow) from the three.js r128 examples, vendored next to three.min.js; loaded on first use
 const BLOOM_FILES=['shaders/CopyShader','shaders/LuminosityHighPassShader','postprocessing/EffectComposer','postprocessing/ShaderPass','postprocessing/RenderPass','postprocessing/UnrealBloomPass'];
 
+/* L1: what the task chip shows instead of the letter: late — until the hint time, hide — all along */
+export const ASK_MARK={late:'?',hide:'👂'};
 /* Object kinds a row slot can hold. F2 adds letters, F3 the arsenal's things (js/runner-arsenal.js). make() is called once per slot. */
 function makeKinds(THREE){
   // a five-pointed star, extruded, shared by every star
@@ -431,7 +433,10 @@ export function createRunner(ctx){
     const d=phase==='fly'&&tasks&&tasks.armed&&tasks.target;
     // W1: a lesson may show its own picture (a word: the item's), else the letter's anchor picture
     const pic=d&&(lesson&&lesson.pic?lesson.pic(d):null);
-    askEl.hidden=!d;if(d&&(askL.textContent!==d[0]||askP&&askP.textContent!==(pic??d[3]??''))){askL.textContent=d[0];if(askP)askP.textContent=pic??d[3]??''}
+    // L1: the letter only when the task's level allows it (js/runner-letters.js ask): '?' until the hint time, or an ear
+    const a=d&&(tasks.ask?tasks.ask():{level:'show',shown:true}),txt=d?(a.shown?d[0]:ASK_MARK[a.level]||'?'):'',pp=d?pic??d[3]??'':'';
+    askEl.hidden=!d;
+    if(d&&(askL.textContent!==txt||askP&&askP.textContent!==pp)){askL.textContent=txt;askL.classList.toggle('ask',!a.shown);askEl.dataset.level=a.shown?'show':a.level;if(askP)askP.textContent=pp}
   }
 
   /* ---------- round ---------- */

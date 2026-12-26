@@ -3,6 +3,9 @@
 // most of the open letters are known. Boxes live in the progress records (js/progress.js):
 // rec.b box 0 new / 1 learning / 2 knows, rec.k streak of fast finds; data.u[lang] letters open.
 // ctx: progress (createProgress API), lang and active getters, alpha(lang) → alphabet entries.
+// L1: how much the task chip shows (level): show — the letter; late — "?" until the hint time (the letter comes then);
+// hide — the letter is not shown, it is heard. From the box and the streak (LEARN_CFG.ask); a mistake or a missed row
+// shows the letter again for the next LEARN_CFG.ask.again tasks of it (rec.sh).
 
 /* Every threshold in one place, to tune after playtests. */
 export const LEARN_CFG={
@@ -14,6 +17,8 @@ export const LEARN_CFG={
   unlockBelow:3,     // a new letter opens when at most this many open letters are below «knows»
   decoyMin:14,       // the letter most often confused with the asked one lands this close to it, m
   decoyMax:30,       //   (14 m is the closest two letters may stand anyway)
+  // L1: the chip's level from [box, fast finds in a row]: at least this → late / hide (below late: show)
+  ask:{late:[1,1],hide:[2,2],again:2},   // again: tasks of a letter shown in full after its mistake or missed row
 };
 export const LEARN_ORDER={
   ru:'А У О И Ы М С Х Ш Л Н Р К П Т З Й Г В Д Б Ж Е Ь Я Ю Ё Ч Э Ц Щ Ф Ъ'.split(' '),
@@ -87,15 +92,36 @@ export function createLearn(ctx){
   }
   function miss(res){
     if(!res||!ctx.active)return;
-    const r=P.rec(res.lang,res.k);r.b=Math.min(r.b,CFG.missBox);r.k=0;P.save();
+    const r=P.rec(res.lang,res.k);r.b=Math.min(r.b,CFG.missBox);r.k=0;r.sh=CFG.ask.again;P.save();   // L1: shown again
+  }
+
+  /* L1: the chip's level for letter k: 'show' | 'late' | 'hide'. take: a task of k starts now, so one of the shown-again
+     tasks after a mistake is used up. Outside the learning mode always 'show' */
+  function level(k,take){
+    if(!ctx.active)return 'show';
+    const r=P.data[ctx.lang]&&P.data[ctx.lang][k];if(!r)return 'show';
+    const lv=levelOf(k);
+    if(r.sh>0&&take){r.sh--;P.save()}
+    return lv;
+  }
+  /* the level from the record alone, whatever the mode (the P table) */
+  function levelOf(k){
+    const r=P.data[ctx.lang]&&P.data[ctx.lang][k];if(!r||r.sh>0)return 'show';
+    const A=CFG.ask,at=t=>r.b>t[0]||r.b===t[0]&&r.k>=t[1];
+    return at(A.hide)?'hide':at(A.late)?'late':'show';
+  }
+  /* L1: a mistake or a missed row on letter k: its next tasks show it again */
+  function slip(k){
+    if(!ctx.active||!k)return;
+    P.rec(ctx.lang,k).sh=CFG.ask.again;P.save();
   }
 
   /* debug (__g.learn) */
-  function setBox(k,b){
-    const r=P.rec(ctx.lang,k);r.b=Math.max(0,Math.min(2,b|0));r.k=0;P.save();
+  function setBox(k,b,streak=0){   // L1: and the streak (the chip's level comes from both); the shown-again tasks end
+    const r=P.rec(ctx.lang,k);r.b=Math.max(0,Math.min(2,b|0));r.k=Math.max(0,streak|0);r.sh=0;P.save();
   }
 
-  return {cfg:CFG,allowed,takeNew,pickWeighted,pickTarget,decoy,found,miss,unlockNext,setBox,
+  return {cfg:CFG,allowed,takeNew,pickWeighted,pickTarget,decoy,found,miss,unlockNext,setBox,level,levelOf,slip,
     get open(){return openKeys()},get total(){return order().length},
     boxes:()=>Object.fromEntries(openKeys().map(k=>[k,box(k)]))};
 }

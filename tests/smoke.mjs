@@ -1262,13 +1262,13 @@ try {
     await fly(() => window.__g.locations.info('yaga').word.caught >= 2);
     const w2 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), log: window.__g.runner.task().log.filter(e => e.why !== 'hint').map(e => e.k) }));
     const kL = cat.ru.C['letter.К'], oL = cat.ru.C['letter.О'];
-    check(w2.word.caught === 2 && w2.word.slots === 'КО_' && w2.log.slice(0, 2).join('') === 'КО' && w2.progress.part.cat.ru === 2
+    check(w2.word.caught === 2 && w2.word.slots === 'КО_' && w2.log.slice(0, 2).join('') === 'КО' && w2.progress.part.cat.ru.n === 2 && w2.progress.part.cat.ru.w === 'КОТ'
       && await heard(['Собираем слово кот!', kL, 'Как в слове кот!', oL, 'Как в слове кот!'], 0),
       `W1: буквы слова по порядку: «Собираем слово кот!» … «${kL}» … «Как в слове кот!» … «${oL}» …; пойманные — в слотах и в progress`, JSON.stringify({ slots: w2.word.slots, log: w2.log.slice(0, 4), part: w2.progress.part, spoken: (await spokenFrom(0)).slice(0, 8) }));
     await page.keyboard.press('Escape');
     must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: Esc посреди слова — назад на остров');
     const kept = await page.evaluate(() => ({ ...JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga, slotsHidden: !!document.querySelector('#runWord') && document.querySelector('#runWord').hidden }));
-    check(kept.part.cat.ru === 2 && !kept.items.length && kept.slotsHidden,
+    check(kept.part.cat.ru.n === 2 && !kept.items.length && kept.slotsHidden,
       'W1: не успел — пойманные буквы сохранены (2 из 3), предмета ещё нет', JSON.stringify(kept));
     // back again: the window lights КОТ (the last choice); the keyboard starts it; the word goes on from Т
     await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
@@ -1353,6 +1353,178 @@ try {
       'W1: tools/tts.mjs берёт голос хозяина из данных локации (гном — Puck, Баба-Яга — из yaga.js), говорящий входит в хеш; буквы и задания — Lumi', JSON.stringify({ toySp, yagaSp }));
   }
   await audit(page, 'W1: локации');
+  // L1: the hint fades. The task chip shows the letter (show), '?' until the hint time (late) or an ear (hide), from the
+  // letter's box and streak; a mistake or a missed row shows it again; a new letter is always shown; the voice is the same.
+  {
+    await page.goto(url);
+    must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'L1: игра загрузилась');
+    await page.evaluate(() => window.__g.locations.ready);
+    await page.evaluate(() => window.__g.progress.reset());
+    // the level from the box and the streak (LEARN_CFG.ask)
+    const lv = await page.evaluate(() => {
+      const L = window.__g.learn, k = L.open[0];
+      return [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [2, 1], [2, 2], [2, 5]].map(([b, s]) => { L.setBox(k, b, s); return `${b}/${s}:${L.levelOf(k)}`; }).join(' ');
+    });
+    check(lv === '0/0:show 0/1:show 1/0:show 1/1:late 2/0:late 2/1:late 2/2:hide 2/5:hide', 'L1: уровень по прогрессу — новая и «учится» без серии: показ; «учится» с серией и «знает»: позже; «знает» и 2 быстрых подряд: скрыта', lv);
+    const all = (b, s) => page.evaluate(([b, s]) => { const L = window.__g.learn; for (const k of L.open) L.setBox(k, b, s); }, [b, s]);
+    // waits for the next fresh showing (a new task, not a repeat): its time, letter and chip
+    const nextShowing = (sec = 30) => until(page, () => {
+      const t = window.__g.runner.task(), e = t && t.log.filter(e => e.why !== 'hint').slice(-1)[0];
+      return !!(t && t.armedS !== null && e && (e.why === 'first' || e.why === 'right') && Math.abs(e.t - window.__g.runner.t) < 1e-6);
+    }, null, sec);
+    // the screen follows a frame later: one step after a showing
+    const chip = () => page.evaluate(() => { const t = window.__g.runner.task(), e = document.querySelector('#runAskL');
+      return { k: t.target, level: t.level, shown: t.shown, txt: e.textContent, ask: e.classList.contains('ask'), pic: document.querySelector('#runAskP').textContent, hints: t.hints, t: +window.__g.runner.t.toFixed(2) }; });
+    // catch the armed row's right letter (or, with wrong: true, ram another one)
+    const flyTo = (wrong) => page.evaluate(wrong => {
+      const g = window.__g, r = g.runner;
+      for (let i = 0; i < 400; i++) {
+        const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS), x = wrong ? r.objects.find(x => x.s === tk.armedS && x.kind === 'letter' && !x.ok) : o;
+        if (!x) { g.adv(.05); continue; }
+        if (x.lane !== r.lane) r.move(Math.sign(x.lane - r.lane));
+        const before = tk.right + tk.wrong; g.adv(.05);
+        if (r.task().right + r.task().wrong > before) return true;
+      }
+      return false;
+    }, wrong);
+    await page.click('[data-mode="free"]');
+    await page.click('#go');
+
+    // late: every open letter is «learning» with one fast find
+    await all(1, 1);
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: null }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'L1: полёт начался');
+    must(ok(await nextShowing()), 'L1: первое задание показано');
+    await adv(page, STEP);
+    const c0 = await chip(), d0 = await entryOf(c0.k);
+    await shot(page, 'l1-late.png', 'плашка «Лови ?» (позже)');
+    check(c0.level === 'late' && !c0.shown && c0.txt === '?' && c0.ask && c0.pic === d0[3], 'L1: позже — на плашке «Лови ?» и картинка слова-якоря, буквы нет', JSON.stringify(c0));
+    // counted in steps from the showing (one step is already behind)
+    const tL = await page.evaluate(() => { const g = window.__g; for (let k = 2; k <= 60; k++) { g.adv(.05); if (g.runner.task().shown) return +(k * .05).toFixed(2); } return null; });
+    await adv(page, STEP);
+    const c1 = await chip();
+    check(ok(tL) && tL >= 1.5 && tL <= 1.5 + STEP + 1e-6 && c1.txt === c0.k && !c1.ask && c1.hints === c0.hints + 1,
+      'L1: позже — герой не двинулся 1,5 с: буква появилась (1,5 с ± шаг), это одна подсказка', JSON.stringify({ tL, c1 }));
+    check(await heard([sayL(d0), sayLike(d0)], 0), `L1: голос задания тот же: «${sayL(d0)}» … «${sayLike(d0)}»`, JSON.stringify(await spokenFrom(0)));
+    await shot(page, 'l1-show.png', 'плашка «Лови» с буквой');
+    must(await flyTo(false), 'L1: верная буква поймана');
+    // the next late task: the child moves at once — the letter does not come
+    must(ok(await nextShowing()), 'L1: следующее задание показано');
+    await adv(page, STEP);
+    const m0 = await chip();
+    if (m0.level === 'late') {
+      await page.evaluate(() => { const r = window.__g.runner; r.move(r.lane < 1 ? 1 : -1); });
+      await adv(page, 2);
+      const m1 = await chip();
+      check(!m1.shown && m1.txt === '?', 'L1: позже — ребёнок двинулся сам: буква так и не появилась', JSON.stringify({ m0, m1 }));
+    } else check(false, 'L1: позже — ребёнок двинулся сам: буква так и не появилась', `уровень ${m0.level}`);
+    // a wrong letter on it: the letter is on the chip again, and the next tasks of it show it (LEARN_CFG.ask.again)
+    must(await flyTo(true), 'L1: неверная буква');
+    must(ok(await until(page, () => window.__g.runner.task().armedS !== null, null, 8)), 'L1: после ошибки буквы снова показаны');
+    await adv(page, STEP);
+    const w1 = await page.evaluate(k => ({ ...(({ level, shown }) => ({ level, shown }))(window.__g.runner.task()), txt: document.querySelector('#runAskL').textContent,
+      sh: window.__g.progress.data.ru[k].sh, b: window.__g.progress.data.ru[k].b, lv: window.__g.learn.levelOf(k) }), m0.k);
+    check(w1.level === 'show' && w1.shown && w1.txt === m0.k && w1.sh === 2 && w1.b === 1 && w1.lv === 'show',
+      'L1: ошибка при «позже» — буква снова на плашке, следующие 2 задания с ней тоже «показ» (коробка как обычно)', JSON.stringify(w1));
+    const take = await page.evaluate(k => { const L = window.__g.learn, R = () => window.__g.progress.data.ru[k];
+      const a = [L.level(k, true), R().sh, L.level(k, true), R().sh]; R().k = 1; a.push(L.level(k, true)); return a.join(' '); }, m0.k);
+    check(take === 'show 1 show 0 late', 'L1: «показ» после ошибки — ровно на 2 задания этой буквы, дальше уровень снова по коробке и серии', take);
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'L1: Esc — на остров');
+
+    // hide: every open letter is known with a streak; a new letter opens and is asked first — shown. Then no more letters
+    // open for this test (unlockBelow), so the next tasks are known ones
+    await all(2, 2);
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: null }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'L1: полёт (скрыта) начался');
+    must(ok(await nextShowing()), 'L1: новая буква показана');
+    await adv(page, STEP);
+    const n0 = await chip(), nl = await page.evaluate(() => window.__g.runner.task().log[0]);
+    check(n0.level === 'show' && n0.shown && n0.txt === n0.k && !(await page.evaluate(k => window.__g.learn.open.slice(0, 6).includes(k), n0.k)),
+      `L1: новая буква (${n0.k}) — всегда «показ»`, JSON.stringify({ n0, nl }));
+    const UB = await page.evaluate(() => { const L = window.__g.learn, u = L.cfg.unlockBelow; L.cfg.unlockBelow = -1; return u; });
+    must(await flyTo(false), 'L1: новая буква поймана');
+    await page.evaluate(k => window.__g.learn.setBox(k, 2, 2), n0.k);
+    must(ok(await nextShowing()), 'L1: задание «скрыта» показано');
+    await adv(page, STEP);
+    const h0 = await chip(), dh = await entryOf(h0.k), at = await page.evaluate(() => window.__spoken.length);
+    await adv(page, .3);
+    await shot(page, 'l1-hide.png', 'плашка «Лови 👂» (скрыта)');
+    await adv(page, 2);
+    const h1 = await chip();
+    check(h0.level === 'hide' && h0.txt === '👂' && h0.pic === dh[3] && !h1.shown && h1.txt === '👂',
+      'L1: скрыта — на плашке «Лови 👂» и картинка слова-якоря, буквы нет и через 2 с без движения', JSON.stringify({ h0, h1 }));
+    check(await heard([sayL(dh), sayLike(dh)], 0), `L1: скрыта — голос задания тот же: «${sayL(dh)}» … «${sayLike(dh)}»`, JSON.stringify(await spokenFrom(0)));
+    // the row goes by: missed — shown again
+    // the child does not move: the row goes by (missed), or a decoy in the rider's lane is hit (wrong)
+    must(ok(await until(page, () => window.__g.runner.task().missed + window.__g.runner.task().wrong > 0, null, 8)), 'L1: ряд прошёл без верной буквы');
+    must(ok(await until(page, () => window.__g.runner.task().armedS !== null, null, 8)), 'L1: буквы показаны снова');
+    await adv(page, STEP);
+    const p1 = await page.evaluate(k => ({ ...(({ level, shown, missed }) => ({ level, shown, missed }))(window.__g.runner.task()), txt: document.querySelector('#runAskL').textContent, sh: window.__g.progress.data.ru[k].sh, b: window.__g.progress.data.ru[k].b }), h0.k);
+    check(p1.level === 'show' && p1.shown && p1.txt === h0.k && p1.sh === 2 && p1.b === (p1.missed ? 2 : 1),
+      `L1: ${p1.missed ? 'пропуск' : 'ошибка'} при «скрыта» — буква снова на плашке, 2 задания «показ»; коробка как обычно (пропуск её не трогает, ошибка — в «учится»)`, JSON.stringify(p1));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'L1: Esc — на остров (скрыта)');
+
+    // a word (W1): the same rule for its letters; the item's picture and the slots stay
+    await page.evaluate(() => { const L = window.__g.learn; for (const k of 'КОТ') L.setBox(k, 2, 2); window.__g.stations.enter('yaga', { item: 'cat' }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'L1: полёт со словом начался');
+    must(ok(await nextShowing()), 'L1: буква слова показана');
+    await adv(page, STEP);
+    const wd = { ...await chip(), slots: await page.evaluate(() => window.__g.locations.info('yaga').word.slots) };
+    check(wd.k === 'К' && wd.level === 'hide' && wd.txt === '👂' && wd.pic === '🐈‍⬛' && wd.slots === '___', 'L1: слово — буква подчиняется тем же правилам (👂), картинка предмета и слоты на месте', JSON.stringify(wd));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'L1: Esc — на остров (слово)');
+
+    // the P table shows each letter's level
+    await page.keyboard.press('KeyP');
+    const tbl = await page.evaluate(() => { const b = document.querySelector('#progressDbg'); return { head: [...b.querySelectorAll('th')].map(x => x.textContent), rows: [...b.querySelectorAll('tr')].slice(1).map(r => [r.cells[0].textContent, r.cells[2].textContent]) }; });
+    await page.keyboard.press('KeyP');
+    const cell = k => (tbl.rows.find(r => r[0] === k) || [])[1] || '';
+    check(tbl.head.includes('подсказка') && cell('К') === 'скрыта' && cell(h0.k) === 'показ · ещё 2',
+      'L1: таблица P — колонка «подсказка» у каждой буквы (скрыта; «показ · ещё 2» после ошибки или пропуска)', JSON.stringify(tbl.rows));
+
+    // the island, «Найди букву»: late — '?' until the hint (the compass after 25 s); hide — an ear, the button brings the letter
+    await page.evaluate(() => window.__g.progress.reset());
+    await page.click('#menuBtn'); await page.click('[data-mode="find"]');
+    await all(1, 1);
+    await page.click('#go');
+    must(ok(await until(page, () => !!window.__g.target, null, 3)), 'L1: остров — загадана буква');
+    const iL = await page.evaluate(() => ({ k: window.__g.target[0], txt: document.querySelector('#tgtL').textContent, lv: document.querySelector('#targetBox').dataset.level }));
+    const tI = await until(page, () => document.querySelector('#tgtL').textContent !== '?', null, 30);
+    check(iL.txt === '?' && iL.lv === 'late' && ok(tI) && tI > 25 - STEP && tI < 25 + 2 * STEP + 1e-6 && await page.evaluate(k => document.querySelector('#tgtL').textContent === k, iL.k),
+      'L1: остров, позже — «Найди ?», буква приходит с компасом через 25 с', JSON.stringify({ iL, tI }));
+    await all(2, 2);
+    const iH = await page.evaluate(ub => { const g = window.__g, L = g.learn; L.cfg.unlockBelow = ub; g.nextTarget(); const a = { k: g.target[0], txt: document.querySelector('#tgtL').textContent };   // a new letter opens first: shown
+      L.cfg.unlockBelow = -1; L.setBox(a.k, 2, 2); g.nextTarget(); L.cfg.unlockBelow = ub; return [a, { k: g.target[0], txt: document.querySelector('#tgtL').textContent, lv: document.querySelector('#targetBox').dataset.level }]; }, UB);
+    await adv(page, 26);
+    const iH25 = await page.evaluate(() => document.querySelector('#tgtL').textContent);
+    await shot(page, 'l1-island-hide.png', 'остров: «Найди 👂» (скрыта)');
+    await page.click('#hintBtn'); await adv(page, .1);
+    const iHb = await page.evaluate(() => ({ txt: document.querySelector('#tgtL').textContent, compass: document.querySelector('#compass').classList.contains('on') }));
+    check(iH[0].txt === iH[0].k && iH[1].txt === '👂' && iH[1].lv === 'hide' && iH25 === '👂' && iHb.txt === iH[1].k && iHb.compass,
+      'L1: остров — новая буква с буквой; скрыта — «Найди 👂», и через 25 с тоже; кнопка «Подсказка» даёт букву и компас', JSON.stringify({ iH, iH25, iHb }));
+    await shot(page, 'l1-island.png', 'остров: «Найди» после подсказки');
+    await page.click('#menuBtn'); await page.click('[data-mode="free"]'); await page.click('#go');
+
+    // a word's part keeps the word: a renamed word (or an old bare count) starts again, the same word goes on
+    const caughtAfter = async p => {
+      await page.evaluate(p => { const d = JSON.parse(localStorage.getItem('bukvomobil-progress') || '{"v":2}'); d.loc = { yaga: { items: [], part: { cat: { ru: p } }, last: {} } }; localStorage.setItem('bukvomobil-progress', JSON.stringify(d)); }, p);
+      await page.goto(url);
+      await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS);
+      await page.evaluate(() => window.__g.locations.ready);
+      await page.click('[data-mode="free"]'); await page.click('#go');
+      await page.evaluate(() => window.__g.stations.enter('yaga', { item: 'cat' }));
+      await until(page, () => window.__g.runner.active, null, 1);
+      const r = await page.evaluate(() => ({ caught: window.__g.locations.info('yaga').word.caught, part: window.__g.progress.loc('yaga').part }));
+      await page.keyboard.press('Escape'); await until(page, () => window.__g.stations.info().phase === 'idle', null, 3);
+      return r;
+    };
+    const pOld = await caughtAfter(2), pRen = await caughtAfter({ w: 'КИТ', n: 2 }), pSame = await caughtAfter({ w: 'КОТ', n: 2 });
+    check(pOld.caught === 0 && !pOld.part.cat && pRen.caught === 0 && !pRen.part.cat && pSame.caught === 2 && pSame.part.cat.ru.w === 'КОТ',
+      'L1: начатое слово хранит само слово — другое слово (переименовали) и старая запись числом начинаются заново, то же слово продолжается', JSON.stringify({ pOld, pRen, pSame }));
+  }
+  await audit(page, 'L1: подсказка уходит');
   await page.close();
 
   // T1: the game as a child plays it: no seed, real time, the page's own frames, the real voice. Everything above

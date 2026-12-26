@@ -10,6 +10,7 @@
 //   t  search seconds of the last 5 finds                   h  finds with a hint
 //   at time the letter was last asked (Date.now())
 //   b  Leitner box: 0 new, 1 learning, 2 knows               k  fast finds in a row (S3.2)
+//   sh tasks still to show the letter in full after a mistake or a missed row (L1, js/learn.js; no version bump)
 //   by {island:{n,f,l,e}, flight:{n,f,l,e}}: the same counters split by where it happened (F2) }
 // u = {ru:N, en:N}: how many letters are open (S3.2); missing → the learn module's start value.
 // fl = {ru:N, en:N}: broom flights started in that language (F2b: the first flight gets easier tasks); missing → 0,
@@ -17,18 +18,19 @@
 // Fields b, k, u came in S3.2 without a version bump: older data reads with b=k=0 and no u.
 // F2: ctx.src ('island' | 'flight') says where the events come from; rec.by counts them per source (added without
 // a version bump too: older records have no by, so their totals are bigger than the sum of by).
-// W1 (v2): loc = {<location id>: {items:[item ids won], part:{<item>:{ru:N, en:N}} letters of the word caught so far,
+// W1 (v2): loc = {<location id>: {items:[item ids won], part:{<item>:{ru:{w, n}, en:…}} the word and how many of its
+//   letters are caught so far (L1: the word is kept, so a renamed word starts again; an old bare count is dropped),
 //   last:{item: item id or null (just fly), view}} — what the location's window offers first}.
 // v1 data is kept as it is and gets an empty loc (migrate); prefs from before W1 may seed loc.<id>.last (index.html).
 export const PROGRESS_KEY='bukvomobil-progress',PROGRESS_VER=2;
-const LANGS=['ru','en'],NUMS=['n','f','l','s','e','h','at','k'],KEEP_T=5;
+const LANGS=['ru','en'],NUMS=['n','f','l','s','e','h','at','k','sh'],KEEP_T=5;
 export const SOURCES=['island','flight'];const BY=['n','f','l','e'];
 
 const num=x=>Number.isFinite(x)&&x>=0?x:0;
 const isObj=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const empty=()=>({v:PROGRESS_VER,ru:{},en:{},u:{},fl:{},loc:{}});
 const ID=/^[a-z0-9_-]{1,40}$/;
-const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0,by:{}});
+const blank=()=>({n:0,f:0,l:0,s:0,e:0,c:{},t:[],h:0,at:0,b:0,k:0,sh:0,by:{}});
 
 // Bad JSON, an old schema or a foreign shape → start over; bad fields inside a record → 0.
 function clean(raw){
@@ -59,7 +61,7 @@ function cleanLoc(r){
   const L=blankLoc();
   if(Array.isArray(r.items))L.items=[...new Set(r.items.filter(x=>typeof x==='string'&&ID.test(x)))];
   if(isObj(r.part))for(const it of Object.keys(r.part))if(ID.test(it)&&isObj(r.part[it])){
-    const o={};for(const lg of LANGS){const n=r.part[it][lg];if(Number.isInteger(n)&&n>0&&n<40)o[lg]=n}
+    const o={};for(const lg of LANGS){const p=r.part[it][lg];if(isObj(p)&&typeof p.w==='string'&&p.w.length<40&&Number.isInteger(p.n)&&p.n>0&&p.n<p.w.length+1)o[lg]={w:p.w,n:p.n}}
     if(Object.keys(o).length)L.part[it]=o;
   }
   if(isObj(r.last)){
@@ -120,15 +122,22 @@ export function createProgress(ctx){
   }
   /* ---------- W1: locations ---------- */
   const locRec=id=>data.loc[id]||(data.loc[id]=blankLoc());
+  /* L1: letters of word w (language lg) caught before; a part kept for another word (renamed since) is dropped */
+  function caught(id,item,lg,w){
+    const p=((data.loc[id]||{}).part||{})[item],o=p&&p[lg];
+    if(!o)return 0;
+    if(o.w===w)return o.n;
+    part(id,item,lg,0);return 0;
+  }
   /* a copy of a location's record: {items, part, last} */
   function loc(id){const L=data.loc[id]||blankLoc();return JSON.parse(JSON.stringify(L))}
   /* the item is won: it is the child's, its half-caught word is forgotten */
   function own(id,item){const L=locRec(id);if(!L.items.includes(item))L.items.push(item);delete L.part[item];save()}
-  /* n letters of the item's word in language lg are caught (0: none) */
-  function part(id,item,lg,n){
+  /* n letters of the item's word w in language lg are caught (0: none) */
+  function part(id,item,lg,n,w){
     if(!LANGS.includes(lg))return;
     const L=locRec(id),o=L.part[item]||(L.part[item]={});
-    if(n>0)o[lg]=n;else delete o[lg];
+    if(n>0&&typeof w==='string')o[lg]={w,n};else delete o[lg];
     if(!Object.keys(o).length)delete L.part[item];
     save();
   }
@@ -147,16 +156,16 @@ export function createProgress(ctx){
   function draw(){
     const lg=ctx.lang,rows=Object.entries(data[lg]||{}).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0]));
     const td='padding:2px 8px;text-align:right;white-space:nowrap',th=td+';color:#ffd36b';
-    const BOX=['новая','учится','знает'],L=ctx.learn&&ctx.learn();
+    const BOX=['новая','учится','знает'],ASK={show:'показ',late:'позже',hide:'скрыта'},L=ctx.learn&&ctx.learn();   // L1: the chip's level
     let h=`<div style="margin-bottom:6px"><b>progress · ${esc(lg)}</b> · P — закрыть</div>`;
     if(L)h+=`<div style="margin-bottom:6px">открыто ${L.open.length} из ${L.total}: ${esc(L.open.join(' '))}</div>`;
-    h+=`<table style="border-collapse:collapse"><tr>${['буква','коробка','показов','успехов (1-я / после ош. / выстрел)','ошибок','ср. время, с','подсказок','путает с','остров: пок/усп/ош','полёт: пок/усп/ош'].map(x=>`<th style="${th}">${x}</th>`).join('')}</tr>`;
+    h+=`<table style="border-collapse:collapse"><tr>${['буква','коробка','подсказка','показов','успехов (1-я / после ош. / выстрел)','ошибок','ср. время, с','подсказок','путает с','остров: пок/усп/ош','полёт: пок/усп/ош'].map(x=>`<th style="${th}">${x}</th>`).join('')}</tr>`;
     for(const [k,r] of rows){
       const ok=r.f+r.l,avg=r.t.length?(r.t.reduce((a,b)=>a+b,0)/r.t.length).toFixed(1):'—';
       const conf=Object.entries(r.c).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([o,v])=>`${o}×${v}`).join(' ')||'—';
-      h+=`<tr><td style="${td};text-align:center;font-weight:bold">${esc(k)}</td><td style="${td}">${r.b} ${BOX[r.b]}${r.k?' · '+r.k+' подряд':''}</td><td style="${td}">${r.n}</td><td style="${td}">${ok} (${r.f} / ${r.l} / ${r.s})</td><td style="${td}">${r.e}</td><td style="${td}">${avg}</td><td style="${td}">${r.h}</td><td style="${td};text-align:left">${esc(conf)}</td>${SOURCES.map(sc=>{const o=r.by[sc];return `<td style="${td}">${o?`${o.n} / ${o.f+o.l} / ${o.e}`:'—'}</td>`}).join('')}</tr>`;
+      h+=`<tr><td style="${td};text-align:center;font-weight:bold">${esc(k)}</td><td style="${td}">${r.b} ${BOX[r.b]}${r.k?' · '+r.k+' подряд':''}</td><td style="${td}">${L&&L.levelOf?ASK[L.levelOf(k)]:'—'}${r.sh?' · ещё '+r.sh:''}</td><td style="${td}">${r.n}</td><td style="${td}">${ok} (${r.f} / ${r.l} / ${r.s})</td><td style="${td}">${r.e}</td><td style="${td}">${avg}</td><td style="${td}">${r.h}</td><td style="${td};text-align:left">${esc(conf)}</td>${SOURCES.map(sc=>{const o=r.by[sc];return `<td style="${td}">${o?`${o.n} / ${o.f+o.l} / ${o.e}`:'—'}</td>`}).join('')}</tr>`;
     }
-    if(!rows.length)h+=`<tr><td colspan="10" style="${td};text-align:center">нет данных</td></tr>`;
+    if(!rows.length)h+=`<tr><td colspan="11" style="${td};text-align:center">нет данных</td></tr>`;
     box.innerHTML=h+'</table>';
   }
   function toggle(){
@@ -173,5 +182,5 @@ export function createProgress(ctx){
     toggle();
   });
 
-  return {start,found,miss,reset,toggle,flew,rec,save,loc,own,part,last,get data(){return data},get cur(){return cur}};
+  return {start,found,miss,reset,toggle,flew,rec,save,loc,own,part,caught,last,get data(){return data},get cur(){return cur}};
 }
