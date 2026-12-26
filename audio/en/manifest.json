@@ -757,9 +757,9 @@
  },
  "win.1": {
   "file": "win.1.mp3",
-  "dur": 3.22,
+  "dur": 3.43,
   "hash": "89000a09bb1a",
-  "v": "3eda2549"
+  "v": "40b0ec1f"
  },
  "win.2": {
   "file": "win.2.mp3",
@@ -781,9 +781,9 @@
  },
  "got.1": {
   "file": "got.1.mp3",
-  "dur": 2.83,
+  "dur": 1.88,
   "hash": "042005076713",
-  "v": "2e97a2e2"
+  "v": "5e696490"
  },
  "got.2": {
   "file": "got.2.mp3",
@@ -817,9 +817,9 @@
  },
  "digit.2": {
   "file": "digit.2.mp3",
-  "dur": 0.65,
+  "dur": 0.83,
   "hash": "34362605ca28",
-  "v": "cd142c19"
+  "v": "bc5d0876"
  },
  "digit.3": {
   "file": "digit.3.mp3",
@@ -869,10 +869,22 @@
   "hash": "07b9d8e978bc",
   "v": "d8a37ca6"
  },
+ "apple": {
+  "file": "apple.mp3",
+  "dur": 1.87,
+  "hash": "7d42e35952ee",
+  "v": "feff7c5a"
+ },
  "feather": {
   "file": "feather.mp3",
   "dur": 2.5,
   "hash": "3cba2f855f33",
   "v": "6e33cb02"
+ },
+ "rest": {
+  "file": "rest.mp3",
+  "dur": 3.61,
+  "hash": "8554b7ce1e6d",
+  "v": "74a62ecb"
  }
 }
