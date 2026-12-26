@@ -7,7 +7,10 @@
 //   node tools/tts.mjs --dry               only list what would be recorded
 //   node tools/tts.mjs --sample list.json outdir   a trial: [{name, lg, text, temperature?}] → files + index.html
 //
-// audio/<lang>/manifest.json (published): id → {file, dur: s, hash: of text + style + model + voice + temperature,
+// W1: a location's host lines are said in the host's voice (js/locations/<id>.js host.voice, see loadSpeakers);
+// everything else is Lumi's.
+//
+// audio/<lang>/manifest.json (published): id → {file, dur: s, hash: of text + style + model + voice + temperature (+ speaker),
 // v: of the file itself, for the browser's cache}. tools/tts-report.json (not published): what tools/review.html shows.
 //
 // Every take is checked: does the sound break off at the end, is there a hole or clipping, is the length plausible, and
@@ -17,7 +20,7 @@
 // run goes on from there.
 
 import {readFile, writeFile, mkdir, rm, rename} from 'node:fs/promises';
-import {existsSync, writeFileSync, readFileSync} from 'node:fs';
+import {existsSync, writeFileSync, readFileSync, readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import path from 'node:path';
@@ -35,8 +38,26 @@ const SOUND = ' Says one single short consonant sound only, crisp, the way it be
 /* Russian consonants are recorded as sounds: what the listener must hear (IPA, marks removed) */
 const IPA = { Б: 'b', В: 'vʋ', Г: 'gɡ', Д: 'd', Ж: 'ʐʒ', З: 'z', Й: 'j', К: 'k', Л: 'lɫ', М: 'm', Н: 'n', П: 'p', Р: 'rɾ', С: 's', Т: 't', Ф: 'f', Х: 'xχh', Ц: ['ts'], Ч: ['tɕ', 'tʃ'], Ш: 'ʂʃ', Щ: 'ɕʃ' };
 
-/* what a recording was made from (the smoke test checks it against the catalogue) */
-export const hashOf = (lg, text) => createHash('sha256').update(JSON.stringify([text, STYLES[lg], MODEL, VOICE, TEMPERATURE])).digest('hex').slice(0, 12);
+/* W1: who says a phrase. Letters, words, tasks and praise are Lumi's; a location's host says its own lines (host.lines)
+   in its own voice (host.voice: a Gemini voice name and a style). Read from the data files in js/locations/ (plain data,
+   no imports, so they load here as they are). → Map id → {speaker, voice, style} */
+export async function loadSpeakers(list) {
+  if (!list) {
+    const dir = path.join(ROOT, 'js', 'locations');
+    list = [];
+    for (const f of readdirSync(dir).filter(f => /^[a-z0-9_-]+\.js$/.test(f) && f !== 'index.js' && !f.endsWith('-models.js')))
+      list.push((await import('data:text/javascript,' + encodeURIComponent(readFileSync(path.join(dir, f), 'utf8')))).default);
+  }
+  return speakersOf(list);
+}
+export function speakersOf(list) {
+  const out = new Map();
+  for (const L of list) for (const id of Object.values(L.host.lines)) out.set(id, { speaker: L.host.speaker, voice: L.host.voice.name, style: L.host.voice.style });
+  return out;
+}
+/* what a recording was made from (the smoke test checks it against the catalogue). A host's line (sp: its speaker)
+   also counts the speaker, the voice and the style; Lumi's lines are hashed as before W1, so they need no new takes. */
+export const hashOf = (lg, text, sp) => createHash('sha256').update(JSON.stringify(sp ? [text, sp.style, MODEL, sp.voice, TEMPERATURE, sp.speaker] : [text, STYLES[lg], MODEL, VOICE, TEMPERATURE])).digest('hex').slice(0, 12);
 
 const argv = process.argv.slice(2), flag = n => argv.includes(n), opt = n => { const i = argv.indexOf(n); return i < 0 ? null : argv[i + 1]; };
 const sleep = ms => new Promise(ok => setTimeout(ok, Math.max(0, ms)));
@@ -89,11 +110,11 @@ async function ask(model, body, want, count) {
   }
 }
 /* one phrase → raw PCM {pcm: Int16Array, rate} */
-async function synth(text, style, temperature = TEMPERATURE) {
+async function synth(text, style, temperature = TEMPERATURE, voice = VOICE) {
   takes++;
   const parts = await ask(MODEL, {
     contents: [{ role: 'user', parts: [{ text, speechMetadata: { style } }] }],
-    generationConfig: { temperature, responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICE } } } },
+    generationConfig: { temperature, responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } },
   }, p => p.inlineData?.data, true);
   return toPcm(Buffer.concat(parts.map(p => Buffer.from(p.inlineData.data, 'base64'))), parts[0].inlineData.mimeType || '');
 }
@@ -166,12 +187,12 @@ function encode({ pcm, rate }, file) {
   });
 }
 /* takes until one is clean, at most 1 + RETAKES; the best one becomes the file */
-async function record(text, lg, file, id, temperature) {
+async function record(text, lg, file, id, temperature, voice = VOICE, style = STYLES[lg]) {
   let best = null;
   const consonant = lg === 'ru' && id.startsWith('letter.') && id.slice(7) in IPA, tmp = file + '.tmp.mp3';
   for (let n = 0; n <= RETAKES; n++) {
     let s;
-    try { s = polish(await synth(text, STYLES[lg] + (consonant && n % 2 ? SOUND : ''), temperature)); }
+    try { s = polish(await synth(text, style + (consonant && n % 2 ? SOUND : ''), temperature, voice)); }
     catch (e) { if (best) break; throw e; }     // no retake today: the best take so far is kept with its warnings
     s.warn = warn(s.info, s.dur, text); s.takes = n + 1;
     await encode(s, tmp);
@@ -193,15 +214,16 @@ async function sample(list, dir) {
   await mkdir(dir, { recursive: true });
   for (const e of JSON.parse(await readFile(list, 'utf8'))) {
     try {
-      const s = await record(e.text, e.lg, path.join(dir, e.name + '.mp3'), e.id || e.name, e.temperature);
+      const s = await record(e.text, e.lg, path.join(dir, e.name + '.mp3'), e.id || e.name, e.temperature, e.voice, e.style);
       console.log(`${e.name}  "${e.text}"  ${s.dur} s  ${JSON.stringify(s.info)}  ${s.warn.join('; ')}`);
-      rows.push(`<tr><td>${esc(e.name)}<td>${esc(e.text)}<td>${e.temperature ?? TEMPERATURE}<td>${s.dur} s<td><audio controls preload="auto" src="${esc(encodeURIComponent(e.name))}.mp3"></audio><td>${esc(s.warn.join('; '))}`);
+      rows.push(`<tr><td>${esc(e.name)}<td>${esc(e.voice || VOICE)}<td>${esc(e.text)}<td>${e.temperature ?? TEMPERATURE}<td>${s.dur} s<td><audio controls preload="auto" src="${esc(encodeURIComponent(e.name))}.mp3"></audio><td>${esc(s.warn.join('; '))}`);
     } catch (x) { console.log(`${e.name}  FAILED: ${x.message}`); process.exitCode = 1; }
   }
   await writeFile(path.join(dir, 'index.html'), `<!DOCTYPE html><meta charset="utf-8"><title>Lumi</title><style>body{font:18px system-ui;margin:24px}td{padding:6px 12px}</style><table>${rows.join('\n')}</table>`);
 }
 
 async function catalogue() {
+  const SP = await loadSpeakers();
   const only = opt('--only')?.split(',').map(s => s.trim()).filter(Boolean), found = new Set();
   const report = existsSync(REPORT) ? JSON.parse(readFileSync(REPORT, 'utf8')) : {};
   for (const lg of opt('--lang') ? [opt('--lang')] : ['ru', 'en']) {
@@ -210,20 +232,20 @@ async function catalogue() {
     const man = existsSync(mf) ? JSON.parse(await readFile(mf, 'utf8')) : {};
     const file = id => `${id}.mp3`.normalize('NFC');
     const save = () => writeFileSync(mf, JSON.stringify(Object.fromEntries(Object.keys(cat).filter(i => man[i]).map(i => [i, man[i]])), null, 1) + '\n');
-    const hash = t => hashOf(lg, t);
+    const hash = (t, id) => hashOf(lg, t, SP.get(id));
     for (const id of Object.keys(cat)) if (only?.includes(id)) found.add(id);
     const rank = id => ['letter', 'like', 'new', 'oops', 'start', 'hello', 'hint', 'station', 'praise', 'word', 'end'].indexOf(id.split('.')[0]) + 1 || 99;   // a day's quota goes first to what is heard most
-    const todo = Object.keys(cat).sort((a, b) => rank(a) - rank(b)).filter(id => only ? only.includes(id) : man[id]?.hash !== hash(cat[id]) || !existsSync(path.join(dir, man[id].file)));
+    const todo = Object.keys(cat).sort((a, b) => rank(a) - rank(b)).filter(id => only ? only.includes(id) : man[id]?.hash !== hash(cat[id], id) || !existsSync(path.join(dir, man[id].file)));
     console.log(`${lg}: ${todo.length} of ${Object.keys(cat).length} to record`);
-    if (flag('--dry')) { todo.forEach(id => console.log(`  ${id}  "${cat[id]}"`)); continue; }
+    if (flag('--dry')) { todo.forEach(id => console.log(`  ${id}  "${cat[id]}"${SP.has(id) ? '  (' + SP.get(id).speaker + ': ' + SP.get(id).voice + ')' : ''}`)); continue; }
     for (const id of Object.keys(man)) if (!(id in cat)) { await rm(path.join(dir, man[id].file), { force: true }); delete man[id]; }
     report[lg] = Object.fromEntries(Object.entries(report[lg] || {}).filter(([id]) => id in cat));
     const line = [...todo];
     await Promise.all(Array.from({ length: WORKERS }, async () => {
       for (let id; !spent && (id = line.shift());) {
         try {
-          const f = path.join(dir, file(id)), s = await record(cat[id], lg, f, id);
-          man[id] = { file: file(id), dur: s.dur, hash: hash(cat[id]), v: createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 8) };
+          const f = path.join(dir, file(id)), sp = SP.get(id), s = await record(cat[id], lg, f, id, undefined, sp?.voice, sp?.style);
+          man[id] = { file: file(id), dur: s.dur, hash: hash(cat[id], id), v: createHash('sha256').update(readFileSync(f)).digest('hex').slice(0, 8) };
           report[lg][id] = { takes: s.takes, warn: s.warn, ...s.info };
           console.log(`  ${id}  "${cat[id]}"  ${s.dur} s${s.takes > 1 ? `  takes ${s.takes}` : ''}  ${s.warn.join('; ')}`);
         } catch (x) { if (!spent) console.log(`  ${id}  FAILED: ${x.message}`); process.exitCode = 1; }

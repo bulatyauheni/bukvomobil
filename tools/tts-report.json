@@ -1681,6 +1681,156 @@
    "gap": 0.51,
    "clip": 0,
    "end": 0.005
+  },
+  "hut.hello": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.42,
+   "lead": 0.04,
+   "tail": 0.18,
+   "gap": 0.33,
+   "clip": 0,
+   "end": 0.005
+  },
+  "hut.ask": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.88,
+   "lead": 0,
+   "tail": 0.06,
+   "gap": 0.09,
+   "clip": 0,
+   "end": 0.005
+  },
+  "hut.give": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.9,
+   "lead": 0,
+   "tail": 0.16,
+   "gap": 0.2,
+   "clip": 0,
+   "end": 0.004
+  },
+  "collect.yaga.cat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.21,
+   "lead": 0,
+   "tail": 0.03,
+   "gap": 0.42,
+   "clip": 0,
+   "end": 0.011
+  },
+  "inword.yaga.cat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.33,
+   "lead": 0,
+   "tail": 0.21,
+   "gap": 0.52,
+   "clip": 0,
+   "end": 0.007
+  },
+  "done.yaga.cat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.83,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.54,
+   "clip": 0,
+   "end": 0.005
+  },
+  "collect.yaga.hat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.16,
+   "lead": 0.01,
+   "tail": 0.35,
+   "gap": 0.32,
+   "clip": 0,
+   "end": 0.006
+  },
+  "inword.yaga.hat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.33,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.18,
+   "clip": 0,
+   "end": 0.011
+  },
+  "done.yaga.hat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.1,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.36,
+   "clip": 0,
+   "end": 0.031
+  },
+  "collect.yaga.broom": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.85,
+   "lead": 0.01,
+   "tail": 0.03,
+   "gap": 0.48,
+   "clip": 0,
+   "end": 0.007
+  },
+  "inword.yaga.broom": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.33,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.46,
+   "clip": 0,
+   "end": 0.005
+  },
+  "done.yaga.broom": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.29,
+   "lead": 0,
+   "tail": 0.04,
+   "gap": 0.56,
+   "clip": 0,
+   "end": 0.009
+  },
+  "collect.yaga.cloak": {
+   "takes": 1,
+   "warn": [],
+   "raw": 2.65,
+   "lead": 0,
+   "tail": 0.01,
+   "gap": 0.5,
+   "clip": 0,
+   "end": 0.013
+  },
+  "inword.yaga.cloak": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.77,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.38,
+   "clip": 0,
+   "end": 0.025
+  },
+  "done.yaga.cloak": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.12,
+   "lead": 0.01,
+   "tail": 0.02,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.011
   }
  },
  "en": {

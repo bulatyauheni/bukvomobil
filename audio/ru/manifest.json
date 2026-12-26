@@ -1000,5 +1000,95 @@
   "dur": 2.58,
   "hash": "6831e35cbbe9",
   "v": "643c3afd"
+ },
+ "hut.hello": {
+  "file": "hut.hello.mp3",
+  "dur": 2.38,
+  "hash": "2556b506a01b",
+  "v": "cbbb838f"
+ },
+ "hut.ask": {
+  "file": "hut.ask.mp3",
+  "dur": 2,
+  "hash": "650aac251fdd",
+  "v": "a8647997"
+ },
+ "hut.give": {
+  "file": "hut.give.mp3",
+  "dur": 1.92,
+  "hash": "a5db0728bd27",
+  "v": "94ea093f"
+ },
+ "collect.yaga.cat": {
+  "file": "collect.yaga.cat.mp3",
+  "dur": 2.36,
+  "hash": "59c35b3fb14b",
+  "v": "37787efc"
+ },
+ "inword.yaga.cat": {
+  "file": "inword.yaga.cat.mp3",
+  "dur": 2.3,
+  "hash": "b54490adf1d2",
+  "v": "40c18e8d"
+ },
+ "done.yaga.cat": {
+  "file": "done.yaga.cat.mp3",
+  "dur": 2.97,
+  "hash": "3be258f2ae11",
+  "v": "e605b432"
+ },
+ "collect.yaga.hat": {
+  "file": "collect.yaga.hat.mp3",
+  "dur": 2.98,
+  "hash": "a19d7b60640f",
+  "v": "795ab2a2"
+ },
+ "inword.yaga.hat": {
+  "file": "inword.yaga.hat.mp3",
+  "dur": 2.49,
+  "hash": "e01be5565370",
+  "v": "fd091757"
+ },
+ "done.yaga.hat": {
+  "file": "done.yaga.hat.mp3",
+  "dur": 3.28,
+  "hash": "905e474afec9",
+  "v": "451e0bd2"
+ },
+ "collect.yaga.broom": {
+  "file": "collect.yaga.broom.mp3",
+  "dur": 2.99,
+  "hash": "4a95dc5cc786",
+  "v": "53245e9f"
+ },
+ "inword.yaga.broom": {
+  "file": "inword.yaga.broom.mp3",
+  "dur": 2.47,
+  "hash": "7b122b76616c",
+  "v": "926e963c"
+ },
+ "done.yaga.broom": {
+  "file": "done.yaga.broom.mp3",
+  "dur": 3.43,
+  "hash": "c886b9f794f0",
+  "v": "54210a43"
+ },
+ "collect.yaga.cloak": {
+  "file": "collect.yaga.cloak.mp3",
+  "dur": 2.82,
+  "hash": "91e7b9646f59",
+  "v": "8041f5aa"
+ },
+ "inword.yaga.cloak": {
+  "file": "inword.yaga.cloak.mp3",
+  "dur": 1.95,
+  "hash": "c54228e2767c",
+  "v": "50ed188e"
+ },
+ "done.yaga.cloak": {
+  "file": "done.yaga.cloak.mp3",
+  "dur": 3.27,
+  "hash": "582a6198a368",
+  "v": "40f69752"
  }
 }

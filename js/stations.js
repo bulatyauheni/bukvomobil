@@ -16,11 +16,10 @@
 //      clearInput() — release every held key / button,
 //      getters: time, car {x,z,v}, carDead, running, mode, net, lang.
 
-/* Each station is one data row. `at` is in the place's own frame (x right, z toward its road),
-   so the circle stays in front of the place wherever the island generator put it. */
-export const STATIONS_LIST=[
-  {id:'yaga',pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',say:'station.yaga',mode:'broom'},   // F2: open to everyone
-];
+/* W1: a station is one data row, added with add(row) — every location (js/locations.js) brings its own:
+     {id, pad, at:[x,z], icon, label (T key), say (phrase id: the voice invites), mode (registered mode name), dev?}
+   `at` is in the place's own frame (x right, z toward its road), so the circle stays in front of the place wherever the
+   island generator put it. */
 
 const R=3.5,          // circle radius, m (car centre inside = in the circle)
   HOLD=2,             // seconds to stand in the circle
@@ -50,8 +49,11 @@ export function createStations(ctx){
     const t=new THREE.CanvasTexture(c);return t;
   }
 
-  const list=STATIONS_LIST.map(row=>{
-    const P=ctx.padOf(row.pad),cs=Math.cos(P.rot),sn=Math.sin(P.rot),[lx,lz]=row.at;
+  const list=[];
+  function add(row){
+    if(list.some(q=>q.id===row.id))throw new Error('stations: "'+row.id+'" is already there');
+    const P=ctx.padOf(row.pad);if(!P)throw new Error('stations: no place "'+row.pad+'"');
+    const cs=Math.cos(P.rot),sn=Math.sin(P.rot),[lx,lz]=row.at;
     const x=P.x+lx*cs+lz*sn,z=P.z-lx*sn+lz*cs,y=gnd(x,z)+.06;
     // the car comes back on the far side of the circle from the place, nose away from it
     let ux=x-P.x,uz=z-P.z;const ul=Math.hypot(ux,uz)||1;ux/=ul;uz/=ul;
@@ -62,8 +64,9 @@ export function createStations(ctx){
     const fill=flat(new THREE.Mesh(new THREE.RingGeometry(R+.05,R+.5,SEG,1,Math.PI/2,Math.PI*2),fillMat));
     fill.position.y=.02;fill.geometry.setDrawRange(0,0);
     const icon=new THREE.Sprite(new THREE.SpriteMaterial({map:iconTex(row.icon),transparent:true}));icon.scale.set(ICON_S,ICON_S,1);icon.position.y=ICON_Y;g.add(icon);
-    return {...row,x,z,r:R,ux,uz,g,fill,icon,visible:false,hold:0,armed:true,asked:false};
-  });
+    const s={...row,x,z,r:R,ux,uz,g,fill,icon,visible:false,hold:0,armed:true,asked:false};
+    list.push(s);return s;
+  }
 
   /* ---------- state ---------- */
   let cur=null,        // station whose mode is open (or opening / closing)
@@ -77,14 +80,15 @@ export function createStations(ctx){
 
   function setFill(s,p){s.fill.geometry.setDrawRange(0,6*Math.ceil(SEG*Math.min(1,Math.max(0,p))))}
 
-  function enter(id){
+  // pick (optional, tests and the debug console): passed on to the mode as opts.pick (a location skips its window)
+  function enter(id,pick){
     const s=list.find(q=>q.id===id);
     if(!s||phase!=='idle')return false;
     const m=modes.get(s.mode);if(!m)return false;
     cur=s;phase='in';s.hold=0;s.armed=false;setFill(s,0);ctx.clearInput();fade(true);
     later(()=>{
       busy=true;phase='on';activeMode=m;let closed=false;
-      m.start({station:s.id,lang:ctx.lang,T:ctx.T()},result=>{if(closed)return;closed=true;leave(result)});
+      m.start({station:s.id,lang:ctx.lang,T:ctx.T(),pick},result=>{if(closed)return;closed=true;leave(result)});
       fade(false);
     },FADE_MS);
     return true;
@@ -149,7 +153,7 @@ export function createStations(ctx){
   }
 
   return {
-    register(name,mode){modes.set(name,mode)},
+    register(name,mode){modes.set(name,mode)},add,
     update,frame,step,draw,drawMap,enter,reset,
     get busy(){return busy},
     get phase(){return phase},

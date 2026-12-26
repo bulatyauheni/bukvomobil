@@ -1,0 +1,155 @@
+// W1: the location engine. A location of the island is data (js/locations/<id>.js, listed in js/locations/index.js)
+// plus its models (js/locations/<id>-models.js). The engine turns it into:
+//   - a station on the island (js/stations.js): its circle and icon, the voice inviting;
+//   - a station mode: the window (js/location-window.js: what for, how) → the flight (js/runner.js) set up from
+//     the data: theme, view, chaser, arsenal, ride; an item chosen → its word is collected (js/runner-word.js);
+//   - what is won is worn (js/wear.js): on the flight hero, and on the island car (things with a car size);
+//   - progress (js/progress.js, loc.<id>): items won, words half-caught, the last choice.
+// Nothing here is about one location: a new one needs no change in this file (docs/ARCHITECTURE.md, «Как добавить
+// локацию»).
+//
+// createLocations(ctx): ctx = {THREE, stations, runner, progress, phrases, say(id, params, opts), T() → texts,
+//   lesson (the usual lesson, index.html LESSON), entry(glyph) → alphabet entry of the current language, celebrate(),
+//   car() → the island car {g, body}, getters: lang}
+//   register(data, models?, texts?)  add a location; models: the models module itself (else data.models is imported,
+//                                    relative to js/locations/); texts: {lg:{id:text}} lines not in phrases/*.json
+//   update(dt, t)   every island frame (what rides on the car moves)        dressCar()   after the car changed
+//   ready           a promise: every location's models are loaded            info(id)     for tests
+
+import {createLocationWindow} from './location-window.js?v=dev';
+import {createWordLesson} from './runner-word.js?v=dev';
+import {createWear} from './wear.js?v=dev';
+
+const BASE=new URL('./locations/',import.meta.url);
+export const SLOTS=['head','back','behind','broom'];
+
+/* a location's data must hold what the engine needs; a clear error, not a broken flight later */
+export function checkLocation(L,views){
+  const bad=[],isStr=x=>typeof x==='string'&&!!x;
+  if(!/^[a-z0-9_-]+$/.test(L&&L.id||''))bad.push('id');
+  const H=L.host||{};if(!isStr(H.speaker))bad.push('host.speaker');if(!H.voice||!isStr(H.voice.name)||!isStr(H.voice.style))bad.push('host.voice');
+  if(!H.lines||!isStr(H.lines.hello))bad.push('host.lines.hello');
+  const S=L.station||{};if(!isStr(S.pad)||!Array.isArray(S.at)||S.at.length!==2||!isStr(S.icon)||!isStr(S.call))bad.push('station');
+  const F=L.flight||{};
+  if(!Array.isArray(F.views)||!F.views.length||F.views.some(v=>views&&!views.includes(v)))bad.push('flight.views');
+  if(!F.views||!F.views.includes(F.view))bad.push('flight.view');
+  if(!Array.isArray(L.shop))bad.push('shop');
+  else L.shop.forEach((it,i)=>{if(!/^[a-z0-9_-]+$/.test(it.id||'')||!it.word||!isStr(it.word.ru)||!isStr(it.word.en)||!isStr(it.wear))bad.push(`shop[${i}]`)});
+  if(L.shop&&L.shop.length&&!H.lines.give)bad.push('host.lines.give');
+  if(bad.length)throw new Error(`location "${L&&L.id}": bad ${bad.join(', ')}`);
+}
+/* the phrase ids a location adds: its host's lines, its station's call and its words' (see js/phrases.js) */
+export function locationPhrases(L){
+  const w=it=>L.id+'.'+it.id;
+  return {
+    plain:[...Object.values(L.host.lines),L.station.call],   // said as they are: the host's lines (its voice) and the call (Lumi)
+    words:L.shop.map(it=>({w:w(it),ru:it.word.ru,en:it.word.en})),
+    ids:[...Object.values(L.host.lines),L.station.call,...L.shop.flatMap(it=>['collect.','inword.','done.'].map(p=>p+w(it)))],
+  };
+}
+
+export function createLocations(ctx){
+  const {THREE}=ctx,locs=new Map(),loads=[];
+  const win=createLocationWindow({T:ctx.T});
+  const wear=createWear({THREE});
+  let cur=null;      // the open location's state: {L, phase: 'window' | 'flight', word}
+
+  /* everything won anywhere, as worn things: [{key, model}] */
+  function worn(){
+    const out=[];
+    for(const {L,models} of locs.values()){
+      if(!models)continue;
+      const have=ctx.progress.loc(L.id).items;
+      for(const it of L.shop)if(have.includes(it.id)&&models.wear&&models.wear[it.wear])out.push({key:L.id+'/'+it.id,model:models.wear[it.wear]});
+    }
+    return out;
+  }
+  function dressCar(){const R=ctx.car&&ctx.car();if(R)wear.car(R,worn())}
+
+  function register(L,models,texts){
+    checkLocation(L,Object.keys(ctx.runner.hook.views||{}));
+    if(locs.has(L.id))throw new Error(`location "${L.id}" is already there`);
+    const rec={L,models:null};locs.set(L.id,rec);
+    const P=locationPhrases(L);
+    ctx.phrases.register({plain:P.plain,words:P.words,texts});
+    const load=(models?Promise.resolve(models):import(new URL(L.models,BASE).href)).then(m=>{
+      rec.models=m;
+      for(const it of L.shop)if(!m.wear||!m.wear[it.wear]||!SLOTS.includes(m.wear[it.wear].slot))console.warn(`location "${L.id}": no wear model "${it.wear}"`);
+      if(L.flight.chaser&&!(m.chasers&&m.chasers[L.flight.chaser.model]))console.warn(`location "${L.id}": no chaser "${L.flight.chaser.model}"`);
+      dressCar();
+    }).catch(e=>console.error(`location "${L.id}": models`,e));
+    loads.push(load);rec.ready=load;
+    const S=L.station;
+    ctx.stations.add({id:L.id,pad:S.pad,at:S.at,icon:S.icon,label:S.label,say:S.call,mode:'loc:'+L.id,dev:!!S.dev});
+    ctx.stations.register('loc:'+L.id,modeOf(rec));
+    return L.id;
+  }
+
+  /* the station mode of one location */
+  function modeOf(rec){
+    const {L}=rec,R=ctx.runner;
+    let done=null,word=null,closed=false;
+    function fly(choice,opts){
+      if(closed)return;
+      const lg=ctx.lang,P=ctx.progress,F=L.flight;
+      const was=P.loc(L.id).last.view,view=F.views.includes(choice.view)?choice.view:F.views.includes(was)?was:F.view;   // a pick without a view: the last one
+      P.last(L.id,{item:choice.item??null,view});
+      word=null;
+      const it=choice.item&&L.shop.find(x=>x.id===choice.item);
+      if(it&&!P.loc(L.id).items.includes(it.id)){
+        const letters=[...it.word[lg]],from=(P.loc(L.id).part[it.id]||{})[lg]||0;
+        word=createWordLesson(ctx.lesson,{letters,w:L.id+'.'+it.id,from,entry:ctx.entry,pic:it.pic,el:R.el,say:ctx.say,
+          onLetter:n=>P.part(L.id,it.id,lg,n),
+          onDone:()=>{
+            P.own(L.id,it.id);wear.hero(R.hero,worn());dressCar();
+            if(ctx.celebrate)ctx.celebrate();
+            ctx.say(L.host.lines.give,{},{keep:true});
+          }});
+      }
+      const m=rec.models||{},ch=F.chaser&&m.chasers&&m.chasers[F.chaser.model];
+      // a quick choice must not wait for the host: what still waits is dropped, the phrase being said ends by itself
+      if(!opts.pick&&ctx.phrases.hush)ctx.phrases.hush();
+      cur.phase='flight';cur.word=word;
+      R.start({...opts,theme:F.theme,view,ride:F.ride,arsenal:F.arsenal||null,
+        chaser:ch?{make:ch,at:F.chaser.at}:null,
+        lesson:word?word.lesson:ctx.lesson,
+        dress:h=>wear.hero(h,worn())},res=>{const d=done;done=null;if(d)d(res)});
+    }
+    return {
+      start(opts,d){
+        done=d;closed=false;cur={id:L.id,phase:'window',word:null};
+        const P=ctx.progress.loc(L.id),lg=ctx.lang,T=ctx.T();
+        const go=choice=>rec.models?fly(choice,opts):rec.ready.then(()=>fly(choice,opts));
+        if(opts.pick){go(opts.pick);return}      // tests, debug: straight into the flight
+        ctx.say(L.host.lines.hello,{},{replace:true});
+        if(L.shop.length&&L.host.lines.ask)ctx.say(L.host.lines.ask);
+        win.open({
+          items:L.shop.map(it=>({id:it.id,pic:it.pic,label:it.word[lg],won:P.items.includes(it.id)})),
+          views:L.flight.views.map(v=>({id:v,label:T['view_'+v]||v})),
+          item:P.last.item??null,view:P.last.view||L.flight.view,
+        },choice=>{
+          if(!choice){const f=done;done=null;if(f)f(null);return}   // Esc: back to the island
+          go(choice);
+        });
+      },
+      // leaving from the window: the host's lines still waiting are stale (the flight hushes its own in R.stop)
+      stop(){closed=true;if(cur&&cur.phase==='window'&&ctx.phrases.hush)ctx.phrases.hush();win.close();if(word)word.hide();R.stop();cur=null;word=null;dressCar()},
+      update(dt){if(!cur)return;if(cur.phase==='window')win.update(dt);else R.update(dt)},
+      render(){if(cur&&cur.phase==='flight')R.render()},
+    };
+  }
+
+  return {
+    register,update(dt,t){wear.update(dt,t)},dressCar,
+    get ready(){return Promise.all(loads)},
+    get list(){return [...locs.keys()]},
+    data:id=>locs.get(id)&&locs.get(id).L,
+    window:win,wear,
+    info(id){
+      const P=ctx.progress.loc(id);
+      return {open:cur&&cur.id,phase:cur&&cur.phase,window:win.info(),word:cur&&cur.word?cur.word.info():null,progress:P,car:wear.info(),
+        hero:R_hero()};
+    },
+  };
+  function R_hero(){const h=ctx.runner.hero;return h?{worn:h.worn||[],hatCovered:!!h.hatCovered}:null}
+}

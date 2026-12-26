@@ -45,11 +45,18 @@ const LINES={
   power:({k})=>[one('power.'+k)],
   place:({id})=>[one('place.'+id)],
   code:({code})=>[one('code.prefix',...String(code).split('').map(c=>'digit.'+c))],
+  // W1: collecting a word in flight — the letter alone first, then the word it is in ("Ккк!" … "Как в слове кот!")
+  wcollect:({w})=>[one('collect.'+w)],
+  wfirst:({d,w})=>[one('collect.'+w),letter(d),one('inword.'+w)],   // the flight's first task says the word first
+  wtask:({d,w})=>[letter(d),one('inword.'+w)],
+  wwrong:({d,w})=>[one('oops'),letter(d),one('inword.'+w)],
+  wdone:({w})=>[one('done.'+w)],
 };
 const PLAIN=['start','hello','station.yaga','ammo.empty','car.broken','hint.left','hint.right','boom','apple','feather','rest'];   // said as they are
 
-/* every set of parameters a line can get */
-function cases(alpha){
+/* every set of parameters a line can get; words: the registered location words [{w, ru:'КОТ', en:'CAT'}] */
+function cases(alpha,words=[],lg='ru'){
+  const W=words.map(x=>({w:x.w})),WL=words.flatMap(x=>[...new Set([...(x[lg]||'')])].map(ch=>alpha.find(d=>d[0]===ch)).filter(Boolean).map(d=>({d,w:x.w})));
   const L=alpha.map(d=>({d})),upto=(n,f)=>Array.from({length:n},(_,i)=>f(i));
   return {
     task:L,again:L,new:L,wrong:L,free:L,
@@ -59,17 +66,18 @@ function cases(alpha){
     end:[...upto(NUM_MAX+2,n=>({n})),{n:35}],
     power:POWERS.map(k=>({k})),place:PLACES.map(id=>({id})),
     code:[{code:'0123'},{code:'4567'},{code:'8999'}],
+    wcollect:W,wfirst:WL,wtask:WL,wwrong:WL,wdone:W,
   };
 }
 
 export function createPhrases(ctx){
-  const cat={},log=[];
+  const cat={},log=[],extra=new Set(),words=[];
   let ready=false,early=null;
   const fail=m=>(ctx.onError||console.error)('phrases: '+m);
 
   /* a line as parts for the queue, or null if it or one of its chunks is not in the catalogue */
   function build(id,params={},lg=ctx.lang){
-    const C=cat[lg]||{},line=LINES[id]?LINES[id](params):PLAIN.includes(id)?[one(id)]:null;
+    const C=cat[lg]||{},line=LINES[id]?LINES[id](params):PLAIN.includes(id)||extra.has(id)?[one(id)]:null;
     if(!line){fail(`no line "${id}"`);return null}
     const lost=line.flatMap(p=>p.ids).filter(i=>!(i in C));
     if(lost.length){fail(`"${id}" (${lg}): not in the catalogue: ${lost.join(', ')}`);return null}
@@ -83,9 +91,9 @@ export function createPhrases(ctx){
   function hush(){early=null;ctx.queue.clear()}
   function said(p){log.push({lg:p.lg,ids:p.ids,text:p.text});if(log.length>2000)log.shift()}
   function all(lg){
-    const K=cases(ctx.alpha(lg)),out=[];
+    const K=cases(ctx.alpha(lg),words,lg),out=[];
     for(const id of Object.keys(LINES))for(const params of K[id])out.push({id,params,parts:build(id,params,lg)||[]});
-    for(const id of PLAIN)out.push({id,params:{},parts:build(id,{},lg)||[]});
+    for(const id of [...PLAIN,...extra])out.push({id,params:{},parts:build(id,{},lg)||[]});
     return out;
   }
   /* a lost request must not leave the child without the voice: a few tries, then the game goes on silent */
@@ -94,7 +102,7 @@ export function createPhrases(ctx){
     for(let n=0;;n++){
       try{
         const F=await Promise.all(LANGS.map(file));await ctx.voice;
-        LANGS.forEach((lg,i)=>cat[lg]=F[i]);ready=true;
+        LANGS.forEach((lg,i)=>cat[lg]=Object.assign(F[i],cat[lg]||{}));ready=true;   // lines registered early (W1) stay
         if(early){const e=early;early=null;say(...e)}
         return;
       }catch(e){
@@ -103,6 +111,13 @@ export function createPhrases(ctx){
       }
     }
   }
+  /* W1: a location brings plain lines (its host's) and words; texts: optional {lg:{id:text}} for a location whose
+     lines are not in phrases/*.json (the test's toy location) */
+  function register({plain=[],words:ws=[],texts=null}={}){
+    plain.forEach(id=>extra.add(id));
+    for(const x of ws)if(!words.some(q=>q.w===x.w))words.push(x);
+    if(texts)for(const lg of Object.keys(texts))Object.assign(cat[lg]||(cat[lg]={}),texts[lg]);
+  }
   load();
-  return {say,hush,said,build,all,log,catalog:cat,get ready(){return ready}};
+  return {say,hush,said,build,all,register,log,catalog:cat,get ready(){return ready},get words(){return words.slice()}};
 }

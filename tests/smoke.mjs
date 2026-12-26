@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { hashOf } from '../tools/tts.mjs';
+import { hashOf, loadSpeakers, speakersOf } from '../tools/tts.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(ROOT, 'tests', 'screenshots');
@@ -167,7 +167,7 @@ try {
     });
     // phrases left to the device's voice on purpose (DEVICE_ONLY, below) do not count
     const devOk = new Set(DEVICE_ONLY.map(k => { const [lg, id] = k.split('/'); return cat[lg].C[id]; }));
-    const dev = (await pg.evaluate(() => window.__byDevice || [])).filter(t => !devOk.has(t));
+    const dev = (await pg.evaluate(() => window.__byDevice || [])).filter(t => !devOk.has(t) && !TEST_TEXTS.has(t));
     check(dev.length === 0, `S2.3: ${label} — всё сказано голосом Lumi`, dev.slice(0, 5).join(', '));
     check(a.bad.length === 0, `S2.0: ${label} — у каждой сказанной фразы есть id в каталоге`, a.bad.slice(0, 5).join('; ') || `фраз ${a.n}, разных кусков ${a.kinds}`);
   };
@@ -214,14 +214,19 @@ try {
   // S2.3: Lumi's recordings cover the whole catalogue. Phrases left to the device's voice on purpose: none; add
   // '<lang>/<id>' here if one sounds better there
   const DEVICE_ONLY = [];
+  const TEST_TEXTS = new Set();   // W1: lines the test brings itself (the toy location): never recorded
+  const SPEAKERS = await loadSpeakers();   // W1: a host's lines are recorded in the host's voice (tools/tts.mjs)
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = [];
+  // W1: the locations' lines in en are recorded in slice W1b (one PR per manifest)
+  const W1_LINES = ids('ru').filter(id => /^(hut|collect|inword|done)\./.test(id));
+  DEVICE_ONLY.push(...W1_LINES.map(id => 'en/' + id));
   for (const lg of ['ru', 'en']) {
     const C = cat[lg].C, dir = path.join(ROOT, 'audio', lg), man = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '{}'));
     const lost = ids(lg).filter(id => !man[id] && !DEVICE_ONLY.includes(`${lg}/${id}`)), extra = Object.keys(man).filter(id => !(id in C) || DEVICE_ONLY.includes(`${lg}/${id}`));
     if (PENDING.includes(lg)) check(Object.keys(man).length === 0, `S2.3 [${lg}]: записей ещё нет, говорит голос устройства`, `записей ${Object.keys(man).length}`);
     else check(!lost.length && !extra.length, `S2.3 [${lg}]: у каждой фразы каталога есть запись Lumi, лишних нет`, `записей ${Object.keys(man).length}` + (lost.length ? `, нет: ${lost.slice(0, 8).join(' ')}` : '') + (extra.length ? `, лишние: ${extra.slice(0, 8).join(' ')}` : ''));
-    const stale = Object.keys(man).filter(id => id in C && man[id].hash !== hashOf(lg, C[id])), bad = [];
+    const stale = Object.keys(man).filter(id => id in C && man[id].hash !== hashOf(lg, C[id], SPEAKERS.get(id))), bad = [];
     let size = 0;
     for (const id of Object.keys(man)) {   // 48 kbit/s: the file's size gives its length
       const b = await readFile(path.join(dir, man[id].file)).catch(() => null);
@@ -254,11 +259,11 @@ try {
   if (PENDING.includes('en')) check(await page.evaluate(() => !window.__g.speech.list('en').some(v => v.name === 'Lumi') && window.__g.speech.length({ lg: 'en', ids: ['hello'] }) === 0 && window.__g.speech.length({ lg: 'ru', ids: ['hello'] }) > 0),
     'S2.3: без английских записей по-английски говорит голос устройства, Lumi в английском меню нет');
   const direct = [];
-  for (const f of ['index.html', ...(await readdir(path.join(ROOT, 'js'))).map(f => 'js/' + f)])
+  for (const f of ['index.html', ...(await readdir(path.join(ROOT, 'js'), { recursive: true })).filter(f => f.endsWith('.js')).map(f => 'js/' + f)])
     if (f !== 'js/speech.js' && /speechSynthesis|SpeechSynthesisUtterance/.test(await readFile(path.join(ROOT, f), 'utf8'))) direct.push(f);
   check(direct.length === 0, 'S2.0: speechSynthesis — только в js/speech.js', direct.join(' '));
 
-  check(await page.evaluate(() => document.querySelector('#viewBox').hidden), 'без ?dev переключателя ракурса и темы полёта в меню нет');
+  check(await page.evaluate(() => document.querySelector('#themeBox').hidden && !document.querySelector('#viewSeg')), 'без ?dev переключателя темы полёта в меню нет, ракурса нет совсем (W1: он в окошке локации)');
 
   // No bots: they move and shoot at random, which makes the run non-deterministic.
   // The choice is saved in localStorage, so it also holds for the «Найди букву» round below.
@@ -492,9 +497,26 @@ try {
   });
   // T1: on the virtual clock the circle launches exactly after 2 s (± one 0.05 s step), then the fade
   const tLaunch = await until(page, () => window.__g.stations.info().phase !== 'idle', null, 3);
-  const tOn = ok(tLaunch) ? await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 1) : null;
-  must(ok(tLaunch) && Math.abs(tLaunch - 2) <= STEP + 1e-6 && ok(tOn), 'F2: без ?dev 2 с в круге запускают полёт (2 с ± шаг 0,05 с)',
-    `в круге ${tLaunch} с, затемнение ${tOn} с`);
+  // W1: the circle opens the hut's window (no ?dev); with no key pressed the lit card starts by itself after 8 s, on both screens
+  const tWin = ok(tLaunch) ? await until(page, () => window.__g.stations.info().phase === 'on' && window.__g.locations.info('yaga').window.open, null, 1) : null;
+  must(ok(tLaunch) && Math.abs(tLaunch - 2) <= STEP + 1e-6 && ok(tWin), 'W1: без ?dev 2 с в круге открывают окошко избушки (2 с ± шаг 0,05 с)',
+    `в круге ${tLaunch} с, затемнение ${tWin} с`);
+  const w0 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), runner: window.__g.runner.active,
+    labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent), title: document.querySelector('#locWin h2').textContent }));
+  check(w0.window.screen === 'what' && w0.title === 'За чем летим?' && JSON.stringify(w0.labels) === JSON.stringify(['Просто полетать', 'КОТ', 'ШАПКА', 'МЕТЛА', 'ПЛАЩ'])
+    && w0.window.sel === 0 && !w0.runner, 'W1: окошко «За чем летим?» — «Просто полетать», КОТ, ШАПКА, МЕТЛА, ПЛАЩ; горит «Просто полетать», полёта ещё нет', JSON.stringify({ title: w0.title, labels: w0.labels, sel: w0.window.sel }));
+  check(await heard(['Ой, кто ко мне прилетел?', 'Что добудем, внучок?'], 0), 'W1: Баба-Яга встречает голосом: «Ой, кто ко мне прилетел?» … «Что добудем, внучок?»', JSON.stringify(await spokenFrom(0)));
+  await draw(page); await page.waitForTimeout(300);
+  await shot(page, 'w1-window.png', 'окошко избушки: за чем летим');
+  // the countdown is game time from the window's opening; waiting for the voice above moved the clock already
+  const left0 = await page.evaluate(() => window.__g.locations.info('yaga').window.left);
+  const tHow = await until(page, () => window.__g.locations.info('yaga').window.screen === 'how', null, 9);
+  const how = await page.evaluate(() => ({ ...window.__g.locations.info('yaga').window, title: document.querySelector('#locWin h2').textContent, labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent) }));
+  const tOn = ok(tHow) ? await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 9) : null;
+  check(ok(tHow) && Math.abs(tHow - left0) <= STEP + 1e-6 && ok(tOn) && Math.abs(tOn - 8) <= STEP + 1e-6 && how.title === 'Как летим?'
+    && JSON.stringify(how.labels) === JSON.stringify(['Удираем', 'Сзади', 'Атакуем']) && how.sel === 0,
+    'W1: без нажатий выбор стартует сам через 8 с: «Просто полетать» → «Как летим?» (Удираем, Сзади, Атакуем; горит «Удираем») → полёт', JSON.stringify({ left0, tHow, tOn, how }));
+  must(ok(tOn), 'F2: окошко запустило полёт');
   // S2.3: the first letters show once the call to the circle has been said
   must(ok(await until(page, () => window.__g.runner.task().armedS !== null, null, 8)), 'F2: в полёте появилось первое задание');
   const f0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, task: r.task(), objs: r.objects.filter(o => o.kind === 'letter'), open: window.__g.learn.open, spoken: [...window.__spoken] }; });
@@ -603,7 +625,9 @@ try {
       if (tk.armedS !== null && tk.armedS !== armedS) {          // a new showing
         armedS = tk.armedS;
         const o = r.objects.find(o => o.ok && o.s === tk.armedS), why = tk.log.filter(e => e.why !== 'hint').slice(-1)[0].why;
-        if (o && o.lane !== r.lane && (takeCurrent || why === 'first' || why === 'right')) {
+        // a fresh showing only: just logged, its hint not said yet (a row the rider could not reach in time is no test)
+        const last = tk.log.slice(-1)[0], fresh = takeCurrent || (last.why !== 'hint' && r.t - last.t <= .1);
+        if (o && o.lane !== r.lane && fresh && (takeCurrent || why === 'first' || why === 'right')) {
           const h0 = tk.hints, n0 = q.log.length, dir = Math.sign(o.lane - r.lane);
           if (moveFirst) r.move(dir);
           let at15 = null;
@@ -733,7 +757,7 @@ try {
   // without ?dev the view and look stay fixed whatever the URL says
   await page.goto(url + '&view=charge&theme=sky');
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge без ?dev');
-  check(await page.evaluate(() => window.__g.runView === 'flee' && window.__g.runTheme === 'skyTale'), 'F2: без ?dev ?view= и ?theme= не действуют: «Удираем», «Сказка»');
+  check(await page.evaluate(() => window.__g.runView === null && window.__g.runTheme === null), 'F2: без ?dev ?view= и ?theme= не действуют (W1: ракурс и тему даёт локация)');
 
   // H1: stations, with ?dev. The circle by the hut on chicken legs opens the broom flight (F1; a placeholder without ?dev).
   await page.goto(url + '&dev');
@@ -784,8 +808,18 @@ try {
   check(Math.abs(half - 1.2) <= STEP + 1e-6, 'в круге бежит обводка: за 1,2 с игрового времени — 1,2 с из 2', `${half.toFixed(2)} с из 2`);
   await shot(page, 'station-hold.png', 'машина в круге, обводка заполняется');
   const tRest = await until(page, () => window.__g.stations.info().phase !== 'idle', null, 2);
-  must(ok(tRest) && Math.abs(1.2 + tRest - 2) <= STEP + 1e-6 && ok(await until(page, () => window.__g.stations.current === 'yaga' && window.__g.runner.active, null, 1)),
-    'постояли в круге 2 с (± шаг 0,05 с) → начался полёт на метле', `ещё ${tRest} с после 1,2 с`);
+  must(ok(tRest) && Math.abs(1.2 + tRest - 2) <= STEP + 1e-6 && ok(await until(page, () => window.__g.stations.current === 'yaga' && window.__g.locations.info('yaga').window.open, null, 1)),
+    'постояли в круге 2 с (± шаг 0,05 с) → окошко избушки', `ещё ${tRest} с после 1,2 с`);
+  // W1: the window from the keyboard: Enter on «Просто полетать», → to «Сзади», Enter → the flight in that view, remembered
+  await page.keyboard.press('Enter');
+  must(await page.evaluate(() => window.__g.locations.info('yaga').window.screen === 'how'), 'W1: Enter выбрал «Просто полетать» → экран «Как летим?»');
+  await page.keyboard.press('ArrowRight');
+  const selB = await page.evaluate(() => document.querySelector('#locWin .card.sel .lbl').textContent);
+  await page.keyboard.press('Enter');
+  must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'постояли в круге и выбрали → начался полёт на метле');
+  const viewB = await page.evaluate(() => ({ view: window.__g.runner.view, last: window.__g.progress.loc('yaga').last, saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga.last }));
+  check(selB === 'Сзади' && viewB.view === 'behind' && viewB.last.view === 'behind' && viewB.last.item === null && viewB.saved.view === 'behind',
+    'W1: стрелка → «Сзади», Enter — полёт в ракурсе «Сзади», выбор сохранён в progress', JSON.stringify({ selB, ...viewB }));
   await page.keyboard.press('Escape');
   must(ok(await until(page, () => window.__g.stations.info().phase === 'idle' && document.querySelector('#runner').hidden, null, 3)),
     'Esc посреди полёта вернул на остров');
@@ -800,14 +834,10 @@ try {
     'стоя рядом 3 с, режим сам не запускается снова');
   await shot(page, 'station-back.png', 'после возврата из полёта');
 
-  // F1b: the flight view switch is in the menu with ?dev; the choice is saved.
+  // W1: the view is chosen in the location's window, not in the menu (F1b's menu switch is gone, ?dev too)
   await page.click('#menuBtn');
-  must(await page.isVisible('#viewSeg'), 'с ?dev в меню есть «Ракурс полёта»');
-  await page.click('[data-view="flee"]');
-  check(await page.evaluate(() => window.__g.runView === 'flee' && JSON.parse(localStorage.getItem('bukvomobil')).runView === 'flee')
-    && await page.getAttribute('[data-view="flee"]', 'aria-pressed') === 'true', 'ракурс «Удираем» выбран в меню и сохранён');
-  await page.click('[data-view="behind"]');
-  // V1: the flight look switch sits next to it; the choice is saved
+  check(!(await page.$('#viewSeg')) && !(await page.$('[data-view]')), 'W1: в меню нет «Ракурс полёта» и с ?dev — ракурс выбирают в окошке');
+  // V1: the flight look switch stays in the menu with ?dev; the choice is saved
   must(await page.isVisible('#themeSeg'), 'с ?dev в меню есть «Тема полёта»');
   await page.click('[data-rtheme="skyTale"]');
   check(await page.evaluate(() => window.__g.runTheme === 'skyTale' && JSON.parse(localStorage.getItem('bukvomobil')).runTheme === 'skyTale')
@@ -816,7 +846,7 @@ try {
   await page.click('#go');
 
   // F1: the broom flight — three lanes, one key press = one lane, stars, a 60 s round, back to the island.
-  await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
+  await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: null }); });
   must(ok(await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 1)), 'полёт начался');
   const r0 = await page.evaluate(() => { const r = window.__g.runner; return { lane: r.lane, t: r.t, stars: r.stars, n: r.objects.length, lead: r.lead(),
     hud: getComputedStyle(document.querySelector('#score')).display, flying: document.body.classList.contains('flying') }; });
@@ -875,7 +905,7 @@ try {
   must(back2.d > back2.r && back2.d < back2.r + 6, 'после полёта машина у круга, вне его', JSON.stringify(back2));
   check(!back2.flying && back2.hud !== 'none', 'HUD острова снова виден');
   // the result screen goes back by itself after 8 s
-  await page.evaluate(() => window.__g.stations.enter('yaga'));
+  await page.evaluate(() => window.__g.stations.enter('yaga', { item: null }));
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'второй полёт начался');
   await page.evaluate(() => { const g = window.__g, r = g.runner; while (r.phase === 'fly') g.adv(.05); });
   // the result screen's own 8 s, then the fade back (0.32 s)
@@ -894,7 +924,7 @@ try {
   for (const theme of ['sky', 'skyTale']) {
   const tag = theme === 'sky' ? '' : ' [skyTale]';
   for (const view of ['behind', 'flee', 'charge']) {
-    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga'); }, [view, theme]);
+    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga', { item: null }); }, [view, theme]);
     must(ok(await until(page, () => window.__g.runner.active, null, 1)), `${view}${tag}: полёт начался`);
     const v0 = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, lead: r.lead(), speed: r.speed, box: r.riderBox(), occ: r.occlusion() }; });
     must(v0.view === view && v0.theme === theme, `${view}${tag}: ракурс и тема применились`, `${v0.view} ${v0.theme}`);
@@ -983,7 +1013,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const theme of ['sky', 'skyTale']) for (const view of ['behind', 'flee', 'charge']) {
     const tag = theme === 'sky' ? '' : ' [skyTale]';
-    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga'); }, [view, theme]);
+    await page.evaluate(([v, th]) => { window.__g.runView = v; window.__g.runTheme = th; window.__g.stations.enter('yaga', { item: null }); }, [view, theme]);
     must(ok(await until(page, () => window.__g.runner.active, null, 1)), `${view}${tag} (узкий экран): полёт начался`);
     const n = await page.evaluate(() => { const r = window.__g.runner; window.__g.adv(.5); return { lead: r.lead(), box: r.riderBox(), face: r.faceVisible().ok, clouds: r.cloudHits() }; });
     check(n.lead >= 3 && n.box.y0 > -.85 && n.clouds === 0 && (view === 'behind' || n.face), `${view}${tag} (узкий экран): ряд ≥ 3 с, герой целиком, лицо видно, облака не на полосах`, JSON.stringify(n));
@@ -996,7 +1026,7 @@ try {
   // F3: Baba Yaga's arsenal (no ?dev needed): hearts on screen, nothing before the first task (F3b), pots −1, apples +1 (at most 3),
   // the feather's shield, fly agaric spells that never touch the controls, and a soft end at 0 hearts.
   // The rules of where things go are checked over whole rounds above (F2 autopilot and every view).
-  await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); });
+  await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga', { item: null }); });
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F3: полёт начался');
   const h0 = await page.evaluate(() => ({ hearts: window.__g.runner.hearts, shown: !document.querySelector('#runHearts').hidden, n: document.querySelector('#runHearts').dataset.n, text: document.querySelector('#runHearts').textContent }));
   check(h0.hearts === 3 && h0.shown && h0.n === '3' && h0.text === '❤️❤️❤️', 'F3: на старте 3 сердечка, видны на экране', JSON.stringify(h0));
@@ -1115,7 +1145,7 @@ try {
   // read from the drawn frame.
   await page.click('#menuBtn'); await page.click('[data-gfx="1"]'); await page.click('#go');
   for (const view of ['behind', 'flee', 'charge']) {
-    await page.evaluate(v => { window.__g.runView = v; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); }, view);
+    await page.evaluate(v => { window.__g.runView = v; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga', { item: null }); }, view);
     must(ok(await until(page, () => window.__g.runner.active, null, 1)), `${view} [skyTale, «Красиво»]: полёт начался`);
     await waitDrawn(page, () => window.__g.runner.bloom.on, null, LOAD_MS);
     const k = await page.evaluate(() => { const r = window.__g.runner; window.__g.adv(1); const a = []; for (let i = 0; i < 5; i++) { if (i) window.__g.adv(.5); a.push(r.laneContrast()); } a.sort((x, y) => x.min - y.min); return { lanes: a[2], star: r.starContrast(8), box: r.riderBox(), bloom: r.bloom }; });
@@ -1133,7 +1163,7 @@ try {
   // V1: bloom (glow) in skyTale — on at «Красиво», off at «Быстро»; sky never uses it
   for (const [gfx, want] of [['1', true], ['0', false]]) {
     await page.click('#menuBtn'); await page.click(`[data-gfx="${gfx}"]`); await page.click('#go');
-    await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga'); });
+    await page.evaluate(() => { window.__g.runView = 'flee'; window.__g.runTheme = 'skyTale'; window.__g.stations.enter('yaga', { item: null }); });
     must(ok(await until(page, () => window.__g.runner.active, null, 1)), `bloom: полёт начался (графика ${gfx})`);
     const bl = await waitDrawn(page, w => { const b = window.__g.runner.bloom; return b.on === w && b.wanted === w; }, want, LOAD_MS);
     check(bl, want ? 'skyTale, «Красиво»: свечение (bloom) включено' : 'skyTale, «Быстро»: свечения нет',
@@ -1142,7 +1172,7 @@ try {
     await page.keyboard.press('Escape');
     must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), `bloom: Esc вернул на остров (графика ${gfx})`);
   }
-  await page.evaluate(() => { window.__g.runTheme = 'sky'; window.__g.stations.enter('yaga'); });
+  await page.evaluate(() => { window.__g.runTheme = 'sky'; window.__g.stations.enter('yaga', { item: null }); });
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'sky: полёт начался');
   await page.evaluate(() => { window.__g.adv(.1); window.__g.render(); });
   check(await page.evaluate(() => !window.__g.runner.bloom.wanted && window.__g.runner.layers() === null), 'sky: без bloom и без слоёв, как в F1b');
@@ -1162,8 +1192,13 @@ try {
   await audit(page, 'станции и ракурсы (?dev)');
   await page.goto(url + '&dev&view=charge');
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge');
-  check(await page.evaluate(() => window.__g.runView) === 'charge' && await page.getAttribute('[data-view="charge"]', 'aria-pressed') === 'true',
-    '?view=charge выбрал ракурс «Атакуем»');
+  // W1: ?view= (only with ?dev) wins over the window's choice
+  await page.click('#go');
+  await page.evaluate(() => window.__g.stations.enter('yaga', { item: null, view: 'flee' }));
+  must(ok(await until(page, () => window.__g.runner.active, null, 1)), '?view=charge: полёт начался');
+  check(await page.evaluate(() => window.__g.runView === 'charge' && window.__g.runner.view === 'charge'), '?view=charge выбрал ракурс «Атакуем» вместо выбора в окошке');
+  await page.keyboard.press('Escape');
+  must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), '?view=charge: Esc вернул на остров');
 
   // V1: a picture listed in assets/runner/skyTale/layers.json replaces the painted layer (served here by a route)
   const png = await page.screenshot({ clip: { x: 0, y: 0, width: 64, height: 64 } });
@@ -1174,13 +1209,153 @@ try {
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?theme=skyTale');
   check(await page.evaluate(() => window.__g.runTheme) === 'skyTale', '?theme=skyTale выбрал тему «Сказка»');
   await page.click('#go');
-  await page.evaluate(() => window.__g.stations.enter('yaga'));
+  await page.evaluate(() => window.__g.stations.enter('yaga', { item: null }));
   must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'skyTale: полёт начался');
   check(await waitFor(page, () => { const l = window.__g.runner.layers(); return l && l.sky === 'image' && l.ground === 'canvas'; }, null, LOAD_MS),
     'картинка из layers.json заменила слой sky, остальные нарисованы кодом', JSON.stringify(await page.evaluate(() => window.__g.runner.layers())));
   await page.unroute('**/assets/runner/skyTale/layers.json*'); await page.unroute('**/assets/runner/skyTale/sky.png*');
   await page.waitForTimeout(1400);
   await audit(page, 'тема skyTale (?dev)');
+  // W1: the location engine (last on this page: its flights would shift the seeded sequences of the checks above). The hut's shop: a word is collected letter by letter in order, half a word is kept,
+  // a whole word gives the item (progress, on the hero in flight and on the island car); old progress (v1) is migrated;
+  // and a toy location added from data alone (another host and voice, another word, no arsenal, one view) works the same.
+  {
+    // autopilot: fly at the right letter of every task row until stop() holds or the round ends
+    const fly = (stop, max = 1400) => page.evaluate(([src, max]) => {
+      const g = window.__g, r = g.runner, f = (0, eval)('(' + src + ')'); let i = 0;
+      while (r.phase === 'fly' && i < max && !f()) {
+        const tk = r.task(), o = tk && r.objects.find(o => o.ok && o.s === tk.armedS);
+        if (o && o.lane !== r.lane) r.move(Math.sign(o.lane - r.lane));
+        g.adv(.05); i++;
+      }
+      return { t: +r.t.toFixed(2), phase: r.phase, done: f() };
+    }, [stop.toString(), max]);
+    const W = id => page.evaluate(id => window.__g.locations.info(id), id);
+    // progress from before W1 (v1): letters, boxes, flights and a view chosen in the old menu
+    await page.evaluate(() => {
+      localStorage.setItem('bukvomobil-progress', JSON.stringify({ v: 1, ru: { 'М': { n: 4, f: 3, l: 1, s: 0, e: 1, c: { 'Н': 1 }, t: [2.5], h: 0, at: 1, b: 2, k: 1, by: {} } }, en: {}, u: { ru: 6 }, fl: { ru: 3 } }));
+      const p = JSON.parse(localStorage.getItem('bukvomobil') || '{}'); p.runView = 'charge'; localStorage.setItem('bukvomobil', JSON.stringify(p));
+    });
+    await page.goto(url);
+    must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'W1: игра загрузилась');
+    await page.evaluate(() => window.__g.locations.ready);
+    const mig = await page.evaluate(() => { const d = window.__g.progress.data; return { v: d.v, m: d.ru['М'], u: d.u, fl: d.fl, loc: d.loc }; });
+    check(mig.v === 2 && mig.m.n === 4 && mig.m.b === 2 && mig.m.c['Н'] === 1 && mig.u.ru === 6 && mig.fl.ru === 3 && JSON.stringify(mig.loc) === '{"yaga":{"items":[],"part":{},"last":{"view":"charge"}}}',
+      'W1: progress v1 → v2: буквы, коробки и полёты на месте; ракурс из старого меню стал последним выбором избушки', JSON.stringify(mig));
+    await page.evaluate(() => window.__g.progress.reset());
+    await page.click('[data-mode="free"]');
+    await page.click('#go');
+    // the window, by mouse: КОТ, then «Удираем»
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
+    must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко избушки открылось');
+    await page.click('#locWin .card[data-k="1"]');
+    must(await page.evaluate(() => window.__g.locations.info('yaga').window.screen === 'how'), 'W1: щелчок по КОТ → «Как летим?»');
+    await page.click('#locWin .card[data-k="0"]');
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: КОТ, «Удираем» — полёт начался');
+    const w1 = await W('yaga');
+    const chipPic = await until(page, () => !document.querySelector('#runAsk').hidden, null, 12) !== null ? await page.evaluate(() => document.querySelector('#runAskP').textContent) : null;
+    check(chipPic === '🐈‍⬛', 'W1: на плашке «Лови» — картинка предмета (кот), а не слова-якоря буквы', chipPic);
+    check(w1.word && w1.word.letters === 'КОТ' && w1.word.caught === 0 && w1.word.slots === '___' && w1.progress.last.item === 'cat' && w1.progress.last.view === 'flee'
+      && await page.evaluate(() => window.__g.runner.hearts === 3 && window.__g.runner.view === 'flee' && window.__g.runner.theme === 'skyTale' && !!window.__g.runner.chaser),
+      'W1: слово КОТ — три пустых слота на экране; полёт избушки: «Удираем», «Сказка», Яга, арсенал (3 сердечка); выбор сохранён', JSON.stringify({ word: w1.word, last: w1.progress.last }));
+    // two letters, then the flight is left: the letters caught stay
+    await fly(() => window.__g.locations.info('yaga').word.caught >= 1);
+    await adv(page, .4);
+    await shot(page, 'w1-word.png', 'полёт со словом: КОТ, поймана К');
+    await fly(() => window.__g.locations.info('yaga').word.caught >= 2);
+    const w2 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), log: window.__g.runner.task().log.filter(e => e.why !== 'hint').map(e => e.k) }));
+    const kL = cat.ru.C['letter.К'], oL = cat.ru.C['letter.О'];
+    check(w2.word.caught === 2 && w2.word.slots === 'КО_' && w2.log.slice(0, 2).join('') === 'КО' && w2.progress.part.cat.ru === 2
+      && await heard(['Собираем слово кот!', kL, 'Как в слове кот!', oL, 'Как в слове кот!'], 0),
+      `W1: буквы слова по порядку: «Собираем слово кот!» … «${kL}» … «Как в слове кот!» … «${oL}» …; пойманные — в слотах и в progress`, JSON.stringify({ slots: w2.word.slots, log: w2.log.slice(0, 4), part: w2.progress.part, spoken: (await spokenFrom(0)).slice(0, 8) }));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: Esc посреди слова — назад на остров');
+    const kept = await page.evaluate(() => ({ ...JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga, slotsHidden: !!document.querySelector('#runWord') && document.querySelector('#runWord').hidden }));
+    check(kept.part.cat.ru === 2 && !kept.items.length && kept.slotsHidden,
+      'W1: не успел — пойманные буквы сохранены (2 из 3), предмета ещё нет', JSON.stringify(kept));
+    // back again: the window lights КОТ (the last choice); the keyboard starts it; the word goes on from Т
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga'); });
+    must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко снова открылось');
+    const lit = await page.evaluate(() => document.querySelector('#locWin .card.sel .lbl').textContent);
+    await page.keyboard.press('Enter'); await page.keyboard.press('Enter');
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: Enter, Enter — полёт начался');
+    const res = await fly(() => window.__g.locations.info('yaga').word.done);
+    await adv(page, .5);
+    const w3 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), first: window.__g.runner.task().log[0].k, hero: window.__g.runner.hero.worn, saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga }));
+    check(lit === 'КОТ' && w3.first === 'Т' && res.done && w3.word.slots === 'КОТ' && w3.word.party && w3.saved.items.join() === 'cat' && !w3.saved.part.cat,
+      'W1: окошко помнит КОТ; слово продолжилось с Т; собрано — праздник, КОТ в progress', JSON.stringify({ lit, first: w3.first, word: w3.word, saved: w3.saved }));
+    check(w3.hero.includes('yaga/cat') && await heard(['Собрали слово кот!', 'Забирай, внучок!'], 0), 'W1: кот сразу на герое; «Собрали слово кот!» … Баба-Яга: «Забирай, внучок!»',
+      JSON.stringify({ hero: w3.hero, spoken: await spokenFrom(0) }));
+    await adv(page, 3);   // the party fades
+    await page.evaluate(() => window.__g.runner.closeup('hero'));
+    await shot(page, 'w1-hero-items.png', 'герой с котом за плечом');
+    await page.evaluate(() => window.__g.runner.closeup(null));
+    // then the usual flight: the next tasks are open letters with their own anchor words
+    const nAfter = await page.evaluate(() => window.__g.runner.task().log.length);
+    await fly(() => window.__g.runner.task().log.filter(e => e.why !== 'hint').length >= 6);
+    const after = await page.evaluate(n => window.__g.runner.task().log.slice(n).filter(e => e.why !== 'hint').map(e => e.k), nAfter);
+    const open = await page.evaluate(() => window.__g.learn.open);
+    check(after.length >= 1 && after.every(k => open.includes(k)) && await page.evaluate(() => !window.__spoken.slice(-3).includes('Как в слове кот!')),
+      'W1: после слова — обычный полёт (открытые буквы, свои слова-якоря)', JSON.stringify({ after, open }));
+    await page.evaluate(() => { const g = window.__g, r = g.runner; while (r.phase === 'fly') g.adv(.05); g.adv(.1); });
+    await page.keyboard.press('Enter');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: «Дальше» — на остров');
+    const carW = await W('yaga');
+    await page.evaluate(() => { const g = window.__g, s = g.stations.list[0]; Object.assign(g.car, { x: s.x + 16, z: s.z + 16, h: .7, v: 0 }); g.snap(); g.adv(1); });
+    check(carW.car.car.join() === 'yaga/cat' && carW.car.carRoof > 1, 'W1: на острове кот едет на крыше машины', JSON.stringify(carW.car));
+    await shot(page, 'w1-car.png', 'машина с котом на крыше');
+    // the window shows КОТ won: a tick, not to be chosen again
+    await page.evaluate(() => window.__g.stations.enter('yaga'));
+    must(ok(await until(page, () => window.__g.locations.info('yaga').window.open, null, 1)), 'W1: окошко с выигранным котом');
+    const won = await page.evaluate(() => { const c = document.querySelector('#locWin .card[data-k="1"]'); return { tick: !!c.querySelector('.tick'), off: c.disabled, sel: window.__g.locations.info('yaga').window.sel }; });
+    check(won.tick && won.off && won.sel === 0, 'W1: КОТ в окошке с галочкой, второй раз не выбирается; горит «Просто полетать»', JSON.stringify(won));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: Esc в окошке — назад на остров');
+
+    // a second location from data alone: another host (its own voice), word, no arsenal, one view, its own thing to wear
+    const TOY = {
+      id: 'toy', host: { name: { ru: 'Гном', en: 'Gnome' }, speaker: 'gnome', voice: { name: 'Puck', style: 'A cheerful little gnome.' }, lines: { hello: 'toy.hello', give: 'toy.give' } },
+      station: { pad: 'mill', at: [0, 16], icon: '🍄', label: 'st_yaga', call: 'toy.call' },
+      flight: { ride: 'broom', theme: 'sky', chaser: null, arsenal: null, views: ['behind'], view: 'behind' },
+      shop: [{ id: 'cap', word: { ru: 'ДОМ', en: 'HOME' }, pic: '🧢', wear: 'cap' }],
+    };
+    const TOY_TEXT = { ru: { 'toy.hello': 'Привет, я гном!', 'toy.give': 'Держи колпак!', 'toy.call': 'Заходи к гному!', 'collect.toy.cap': 'Собираем слово дом!', 'inword.toy.cap': 'Как в слове дом!', 'done.toy.cap': 'Собрали слово дом!' },
+      en: { 'toy.hello': "Hi, I'm a gnome!", 'toy.give': 'Here is your cap!', 'toy.call': 'Come see the gnome!', 'collect.toy.cap': "Let's spell home!", 'inword.toy.cap': 'Like in home!', 'done.toy.cap': 'We spelled home!' } };
+    for (const lg in TOY_TEXT) Object.values(TOY_TEXT[lg]).forEach(t => TEST_TEXTS.add(t));
+    await page.evaluate(([L, texts]) => {
+      const g = window.__g;
+      // its models: a green cone cap; no chaser
+      const models = { chasers: {}, wear: { cap: { slot: 'head', make: T => { const m = new T.Mesh(new T.ConeGeometry(.45, .7, 10), new T.MeshBasicMaterial({ color: 0x22aa44 })); m.position.y = .3; return m; } } } };
+      g.locations.register(L, models, texts);
+    }, [TOY, TOY_TEXT]);
+    await page.evaluate(() => window.__g.locations.ready);
+    must(ok(await until(page, () => window.__g.stations.list.some(s => s.id === 'toy' && s.visible), null, 1)), 'W1: игрушечная локация — круг на острове у мельницы');
+    await page.evaluate(() => { window.__spoken.length = 0; const g = window.__g, s = g.stations.list.find(s => s.id === 'toy'); Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap(); });
+    must(ok(await until(page, () => window.__g.locations.info('toy').window.open, null, 4)), 'W1: игрушечная локация — 2 с в круге открывают её окошко');
+    const tw = await page.evaluate(() => ({ labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent), screen: window.__g.locations.info('toy').window.screen }));
+    check(JSON.stringify(tw.labels) === '["Просто полетать","ДОМ"]' && await heard(['Привет, я гном!'], 0), 'W1: игрушечная — своё окошко (Просто полетать, ДОМ) и свой хозяин голосом',
+      JSON.stringify({ tw, spoken: await spokenFrom(0) }));
+    await page.click('#locWin .card[data-k="1"]');
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'W1: игрушечная — один ракурс: экрана «Как летим?» нет, сразу полёт');
+    const tf = await page.evaluate(() => { const r = window.__g.runner; return { view: r.view, theme: r.theme, hearts: r.hearts, heartsShown: !document.querySelector('#runHearts').hidden, chaser: !!r.chaser, word: window.__g.locations.info('toy').word }; });
+    check(tf.view === 'behind' && tf.theme === 'sky' && tf.hearts === null && !tf.heartsShown && tf.word.letters === 'ДОМ',
+      'W1: игрушечная — ракурс «Сзади», тема «Небо», без арсенала (сердечек нет), слово ДОМ', JSON.stringify(tf));
+    // its things never come: a whole round, no pot or apple
+    await fly(() => window.__g.locations.info('toy').word.done);
+    const td = await page.evaluate(() => ({ ...window.__g.locations.info('toy'), hero: window.__g.runner.hero.worn, things: window.__g.runner.objects.filter(o => ['pot', 'shroom', 'apple', 'feather'].includes(o.kind)).length,
+      saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc }));
+    check(td.word.done && td.saved.toy.items.join() === 'cap' && td.saved.yaga.items.join() === 'cat' && td.hero.includes('toy/cap') && td.hero.includes('yaga/cat') && !td.things
+      && await heard(['Собираем слово дом!', 'Как в слове дом!', 'Собрали слово дом!', 'Держи колпак!'], 0),
+      'W1: игрушечная — слово ДОМ собрано, колпак в progress (отдельно от избушки) и на герое вместе с котом; помех нет', JSON.stringify({ word: td.word, saved: td.saved, hero: td.hero, things: td.things }));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: игрушечная — Esc, назад на остров');
+    // its host's voice comes from its data (tools/tts.mjs): voice, style and speaker are in the recording's hash
+    const toySp = speakersOf([TOY]).get('toy.hello'), yagaSp = SPEAKERS.get('hut.hello');
+    check(toySp && toySp.voice === 'Puck' && toySp.speaker === 'gnome' && yagaSp && yagaSp.voice && yagaSp.speaker === 'yaga' && !SPEAKERS.has('task')
+      && hashOf('ru', 'Привет, я гном!', toySp) !== hashOf('ru', 'Привет, я гном!') && hashOf('ru', 'Привет, я гном!', toySp) !== hashOf('ru', 'Привет, я гном!', { ...toySp, speaker: 'yaga' }),
+      'W1: tools/tts.mjs берёт голос хозяина из данных локации (гном — Puck, Баба-Яга — из yaga.js), говорящий входит в хеш; буквы и задания — Lumi', JSON.stringify({ toySp, yagaSp }));
+  }
+  await audit(page, 'W1: локации');
   await page.close();
 
   // T1: the game as a child plays it: no seed, real time, the page's own frames, the real voice. Everything above
@@ -1225,7 +1400,7 @@ try {
     const g = window.__g, s = g.stations.list[0], w = window.__w, i = g.stations.info(), r2 = v => +v.toFixed(2);
     return { frames: window.__frames - w.f0, game: r2(g.time - w.g0), real: r2((performance.now() - w.r0) / 1000),
       hold: r2(i.hold), maxHold: r2(w.maxHold), phase: i.phase, r: s.r, d: r2(Math.hypot(g.car.x - s.x, g.car.z - s.z)), maxD: r2(w.maxD),
-      v: r2(Math.abs(g.car.v)), maxV: r2(w.maxV), flight: g.runner.active && i.phase === 'on', heard: window.__spoken.some(t => t.startsWith('Как в слове')) };
+      v: r2(Math.abs(g.car.v)), maxV: r2(w.maxV), flight: g.runner.active && i.phase === 'on', win: g.locations.info('yaga').window.open, heard: window.__spoken.some(t => t.startsWith('Как в слове')) };
   });
   const liveWait = async (done, gameSec) => {
     for (const end = Date.now() + LIVE_MAX_MS; ;) {
@@ -1242,9 +1417,14 @@ try {
     Object.assign(g.car, { x: s.x, z: s.z, v: 0 }); g.snap();
     window.__w = { f0: window.__frames, g0: g.time, r0: performance.now(), maxV: 0, maxD: 0, maxHold: 0, launched: false };
   });
-  const st = await liveWait(d => d.flight, 3);
+  // W1: the circle opens the hut's window: Enter on «Просто полетать», Enter on the lit view
+  let st = await liveWait(d => d.flight || d.win, 3);
+  if (st.win && !st.flight) {
+    await live.keyboard.press('Enter'); await live.keyboard.press('Enter');
+    await liveMark(); st = { ...await liveWait(d => d.flight, 3), maxV: st.maxV, maxD: st.maxD };
+  }
   await live.evaluate(() => { window.__w.launched = true; });
-  check(st.flight && st.maxV < 5 && st.maxD < st.r, 'обычный режим: постояли в круге (скорость < 5, не выезжая) → начался полёт', JSON.stringify(st));
+  check(st.flight && st.maxV < 5 && st.maxD < st.r, 'обычный режим: постояли в круге (скорость < 5, не выезжая) → окошко → Enter, Enter → начался полёт', JSON.stringify(st));
   await liveMark();
   // a "not broken" check, not a measurement: on a slow CI machine the recordings may still be loading (S2.3c: 3 s was too tight)
   const vo = await liveWait(d => d.heard, 10);

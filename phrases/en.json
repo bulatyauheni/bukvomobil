@@ -146,5 +146,20 @@
  "boom": "Boom!",
  "apple": "An apple!",
  "feather": "A firebird feather!",
- "rest": "What a flight! Let's rest!"
+ "rest": "What a flight! Let's rest!",
+ "hut.hello": "Oh, who has flown in to see me?",
+ "hut.ask": "What shall we get, dear?",
+ "hut.give": "Here you go, dear!",
+ "collect.yaga.cat": "Let's spell cat!",
+ "inword.yaga.cat": "Like in cat!",
+ "done.yaga.cat": "We spelled cat!",
+ "collect.yaga.hat": "Let's spell hat!",
+ "inword.yaga.hat": "Like in hat!",
+ "done.yaga.hat": "We spelled hat!",
+ "collect.yaga.broom": "Let's spell broom!",
+ "inword.yaga.broom": "Like in broom!",
+ "done.yaga.broom": "We spelled broom!",
+ "collect.yaga.cloak": "Let's spell cloak!",
+ "inword.yaga.cloak": "Like in cloak!",
+ "done.yaga.cloak": "We spelled cloak!"
 }
