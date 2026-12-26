@@ -96,7 +96,7 @@ body.touch #banner{bottom:136px}
 #locWin .sky{position:absolute;inset:0;pointer-events:none}
 #locWin .glow{position:absolute;left:50%;top:47%;width:min(70vw,90vh);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;
   background:radial-gradient(circle,var(--glow) 0%,transparent 66%);opacity:.9}
-#locWin .cloud{position:absolute;width:calc(22vw*var(--s));fill:var(--cloud);opacity:.9;filter:drop-shadow(0 6px 0 rgba(160,110,90,.12));animation:lwDrift 18s ease-in-out infinite alternate}
+#locWin .cloud{position:absolute;overflow:visible;width:calc(22vw*var(--s));fill:var(--cloud);opacity:.9;filter:drop-shadow(0 6px 0 rgba(160,110,90,.12));animation:lwDrift 18s ease-in-out infinite alternate}
 #locWin .cloud.c1,#locWin .cloud.c3{animation-duration:23s;animation-direction:alternate-reverse}
 @keyframes lwDrift{to{transform:translateX(3vw)}}
 #locWin .far{position:absolute;right:2.5%;bottom:13%;width:min(12vw,17vh);fill:var(--far);opacity:.5}

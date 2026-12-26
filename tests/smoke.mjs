@@ -1371,6 +1371,21 @@ try {
     await page.click('#locWin .bub[data-id="cat"]');
     const onA = await bubOf('cat');
     check(onA.worn && onA.stage.join() === 'yaga/cat' && onA.saved.join() === 'cat' && onA.car.join() === 'yaga/cat', 'W1v: ещё щелчок — КОТ снова надет и сохранён', JSON.stringify(onA));
+    // W1v: any tap on the window (the hero, the sky) and any key start the countdown again, choosing and starting nothing
+    const W8 = () => page.evaluate(() => { const I = window.__g.locations.info('yaga'); return { left: I.window.left, open: I.window.open, item: I.window.item, view: I.window.view, focus: I.window.focus.k,
+      worn: I.worn.join(), flight: window.__g.runner.active }; });
+    const quiet8 = ok(await until(page, () => !window.__g.voiceQ.busy(), null, 12));
+    await adv(page, 2); const r0 = await W8();
+    const heroAt = await page.evaluate(() => { const r = document.querySelector('#locWin .stage').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * .45 }; });
+    const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && (e.closest('[data-act]') ? 'button' : e.closest('.stage') ? 'stage' : e.id || e.className); }, [heroAt.x, heroAt.y]);
+    await page.mouse.click(heroAt.x, heroAt.y); const r1 = await W8();
+    await adv(page, 2); const r2a = await W8();
+    await page.mouse.click(1240, 330); const r2 = await W8();
+    await adv(page, 2); const r3a = await W8();
+    await page.keyboard.press('KeyQ'); const r3 = await W8();
+    const same = r => r.open && !r.flight && r.item === r0.item && r.view === r0.view && r.focus === r0.focus && r.worn === r0.worn;
+    check(quiet8 && Math.abs(r0.left - 6) <= STEP + 1e-6 && r1.left === 8 && r2a.left < 8 && r2.left === 8 && r3a.left < 8 && r3.left === 8 && [r1, r2, r3].every(same),
+      'W1v: тап по герою, тап по небу и посторонняя клавиша (Q) возвращают отсчёт к 8 с, ничего не выбирая и не стартуя', JSON.stringify({ hit, r0, r1, r2a, r2, r3a, r3 }));
     // the ×: an empty goal is kept like an item
     await page.click('#locWin .bub[data-id="hat"]');
     const xBox = await page.evaluate(() => { const r = document.querySelector('#locWin .clr').getBoundingClientRect(), g = document.querySelector('#locWin .go').getBoundingClientRect();

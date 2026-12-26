@@ -42,6 +42,7 @@ export const VIEW_ICONS={
   charge:'<circle cx="50" cy="50" r="40" fill="#fff" stroke="#e5483c" stroke-width="9"/><circle cx="50" cy="50" r="22" fill="none" stroke="#e5483c" stroke-width="9"/>'+
     '<circle cx="50" cy="50" r="7" fill="#e5483c"/>',
 };
+// a cloud in a 0 0 110 66 box (its right puff reaches x ≈ 107)
 const CLOUD='<path d="M22 58c-12 0-18-8-15-16 3-8 12-10 18-7 2-12 14-20 27-16 8 2 13 8 15 14 8-6 22-3 25 8 10 0 15 8 12 15-2 5-7 7-12 7z"/>';
 
 export function createLocationWindow(ctx){
@@ -59,8 +60,10 @@ export function createLocationWindow(ctx){
     if(!el){el=document.createElement('div');el.id='locWin';document.body.appendChild(el)}
     el.hidden=true;
     el.addEventListener('click',e=>{
-      const b=e.target.closest('[data-act]');if(!b||!cb)return;
-      b.blur();left=C.auto;   // a tapped button keeps no focus: a later Space must not click it
+      if(!cb)return;
+      left=C.auto;            // any tap on the window (the hero, the host, the sky) starts the countdown again
+      const b=e.target.closest('[data-act]');if(!b)return;
+      b.blur();               // a tapped button keeps no focus: a later Space must not click it
       act(b.dataset.act,b.dataset.id);
     });
     addEventListener('keydown',key,true);
@@ -100,10 +103,10 @@ export function createLocationWindow(ctx){
   function key(e){
     if(!cb||el.hidden)return;
     const k=e.code;
+    left=C.auto;              // any key starts the countdown again; only these keys do something
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyA','KeyD','KeyW','KeyS','Enter','Space','NumpadEnter','Escape'].includes(k))return;
     e.preventDefault();e.stopImmediatePropagation();
     if(e.repeat&&(k==='Enter'||k==='Space'||k==='NumpadEnter'))return;
-    left=C.auto;
     if(k==='Escape'){const f=cb;close();f(null);return}
     if(k==='Space'){go();return}          // Space only starts, whatever is lit
     if(k==='Enter'||k==='NumpadEnter'){
@@ -139,7 +142,7 @@ export function createLocationWindow(ctx){
     const vs=views.length>1?`<div class="views">${views.map(v=>`<button type="button" tabindex="-1" class="vw" data-act="view" data-id="${esc(v.id)}">${svg(VIEW_ICONS[v.id]||STAR)}<span>${esc(v.label)}</span></button>`).join('')}</div>`:'';
     el.innerHTML=
       `<div class="sky"><div class="glow"></div>`+
-      [[4,14,.9],[70,8,1.1],[82,40,.7],[-4,52,.8]].map(([x,y,s],i)=>`<svg class="cloud c${i}" viewBox="0 0 100 64" style="left:${x}%;top:${y}%;--s:${s}">${CLOUD}</svg>`).join('')+
+      [[4,14,.9],[70,8,1.1],[82,40,.7],[-4,52,.8]].map(([x,y,s],i)=>`<svg class="cloud c${i}" viewBox="0 0 110 66" style="left:${x}%;top:${y}%;--s:${s}">${CLOUD}</svg>`).join('')+
       (far&&far.d?`<svg class="far" viewBox="0 0 200 140" aria-hidden="true"><path d="${esc(far.d)}"/></svg>`:'')+
       `<div class="hill"></div></div>`+
       `<div class="scroll"><i class="roll"></i><div class="paper"></div><i class="roll"></i></div>`+
