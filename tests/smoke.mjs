@@ -218,9 +218,6 @@ try {
   const SPEAKERS = await loadSpeakers();   // W1: a host's lines are recorded in the host's voice (tools/tts.mjs)
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = [];
-  // W1: the locations' lines in en are recorded in slice W1b (one PR per manifest)
-  const W1_LINES = ids('ru').filter(id => /^(hut|collect|inword|done)\./.test(id));
-  DEVICE_ONLY.push(...W1_LINES.map(id => 'en/' + id));
   for (const lg of ['ru', 'en']) {
     const C = cat[lg].C, dir = path.join(ROOT, 'audio', lg), man = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '{}'));
     const lost = ids(lg).filter(id => !man[id] && !DEVICE_ONLY.includes(`${lg}/${id}`)), extra = Object.keys(man).filter(id => !(id in C) || DEVICE_ONLY.includes(`${lg}/${id}`));
@@ -503,8 +500,8 @@ try {
     `в круге ${tLaunch} с, затемнение ${tWin} с`);
   const w0 = await page.evaluate(() => ({ ...window.__g.locations.info('yaga'), runner: window.__g.runner.active,
     labels: [...document.querySelectorAll('#locWin .card .lbl')].map(e => e.textContent), title: document.querySelector('#locWin h2').textContent }));
-  check(w0.window.screen === 'what' && w0.title === 'За чем летим?' && JSON.stringify(w0.labels) === JSON.stringify(['Просто полетать', 'КОТ', 'ШАПКА', 'МЕТЛА', 'ПЛАЩ'])
-    && w0.window.sel === 0 && !w0.runner, 'W1: окошко «За чем летим?» — «Просто полетать», КОТ, ШАПКА, МЕТЛА, ПЛАЩ; горит «Просто полетать», полёта ещё нет', JSON.stringify({ title: w0.title, labels: w0.labels, sel: w0.window.sel }));
+  check(w0.window.screen === 'what' && w0.title === 'За чем летим?' && JSON.stringify(w0.labels) === JSON.stringify(['Просто полетать', 'КОТ', 'ШЛЯПА', 'МЕТЛА', 'ПЛАЩ'])
+    && w0.window.sel === 0 && !w0.runner, 'W1: окошко «За чем летим?» — «Просто полетать», КОТ, ШЛЯПА, МЕТЛА, ПЛАЩ; горит «Просто полетать», полёта ещё нет', JSON.stringify({ title: w0.title, labels: w0.labels, sel: w0.window.sel }));
   check(await heard(['Ой, кто ко мне прилетел?', 'Что добудем, внучок?'], 0), 'W1: Баба-Яга встречает голосом: «Ой, кто ко мне прилетел?» … «Что добудем, внучок?»', JSON.stringify(await spokenFrom(0)));
   await draw(page); await page.waitForTimeout(300);
   await shot(page, 'w1-window.png', 'окошко избушки: за чем летим');
