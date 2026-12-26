@@ -218,10 +218,9 @@ try {
   const SPEAKERS = await loadSpeakers();   // W1: a host's lines are recorded in the host's voice (tools/tts.mjs)
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = [];
-  DEVICE_ONLY.push('en/apple', 'en/rest');   // S2.3b: the TTS quota ran out on 2026-12-24 with these two left
-  // W1: the locations' lines in en wait for S2.3c (one PR per manifest)
+  // W1: the locations' lines in en are recorded in slice W1b (one PR per manifest)
   const W1_LINES = ids('ru').filter(id => /^(hut|collect|inword|done)\./.test(id));
-  DEVICE_ONLY.push(...W1_LINES.map(id => 'en/' + id));   // W1: ru is recorded (Lumi, the host's lines Gacrux); en after S2.3c
+  DEVICE_ONLY.push(...W1_LINES.map(id => 'en/' + id));
   for (const lg of ['ru', 'en']) {
     const C = cat[lg].C, dir = path.join(ROOT, 'audio', lg), man = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '{}'));
     const lost = ids(lg).filter(id => !man[id] && !DEVICE_ONLY.includes(`${lg}/${id}`)), extra = Object.keys(man).filter(id => !(id in C) || DEVICE_ONLY.includes(`${lg}/${id}`));
