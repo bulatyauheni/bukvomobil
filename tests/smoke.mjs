@@ -216,7 +216,6 @@ try {
   const DEVICE_ONLY = [];
   // languages whose recordings are not all made yet: until then the device speaks them (an empty manifest)
   const PENDING = [];
-  DEVICE_ONLY.push('en/apple', 'en/rest');   // S2.3b: the TTS quota ran out on 2026-12-24 with these two left
   for (const lg of ['ru', 'en']) {
     const C = cat[lg].C, dir = path.join(ROOT, 'audio', lg), man = JSON.parse(await readFile(path.join(dir, 'manifest.json'), 'utf8').catch(() => '{}'));
     const lost = ids(lg).filter(id => !man[id] && !DEVICE_ONLY.includes(`${lg}/${id}`)), extra = Object.keys(man).filter(id => !(id in C) || DEVICE_ONLY.includes(`${lg}/${id}`));
@@ -1247,7 +1246,8 @@ try {
   await live.evaluate(() => { window.__w.launched = true; });
   check(st.flight && st.maxV < 5 && st.maxD < st.r, 'обычный режим: постояли в круге (скорость < 5, не выезжая) → начался полёт', JSON.stringify(st));
   await liveMark();
-  const vo = await liveWait(d => d.heard, 3);
+  // a "not broken" check, not a measurement: on a slow CI machine the recordings may still be loading (S2.3c: 3 s was too tight)
+  const vo = await liveWait(d => d.heard, 10);
   check(vo.heard, 'обычный режим: задание полёта прозвучало',
     JSON.stringify({ ...vo, spoken: await live.evaluate(() => window.__spoken) }));
   await live.keyboard.press('Escape');

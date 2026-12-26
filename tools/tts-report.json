@@ -3108,16 +3108,14 @@
    "end": 0.005
   },
   "digit.2": {
-   "takes": 1,
-   "warn": [
-    "heard «t»"
-   ],
-   "raw": 0.47,
+   "takes": 3,
+   "warn": [],
+   "raw": 0.69,
    "lead": 0,
-   "tail": 0,
-   "gap": 0.16,
+   "tail": 0.04,
+   "gap": 0,
    "clip": 0,
-   "end": 0.011
+   "end": 0.008
   },
   "feather": {
    "takes": 1,
@@ -3130,29 +3128,46 @@
    "end": 0.016
   },
   "got.1": {
-   "takes": 2,
+   "takes": 1,
    "warn": [
-    "heard «Beautiful. Got it.»",
-    "too long for the text"
+    "heard «Bee. Got it.»"
    ],
-   "raw": 2.93,
+   "raw": 2.02,
    "lead": 0,
-   "tail": 0.28,
-   "gap": 0.6,
+   "tail": 0.32,
+   "gap": 0.7,
    "clip": 0,
-   "end": 0.006
+   "end": 0.005
   },
   "win.1": {
-   "takes": 2,
-   "warn": [
-    "heard «The winner is»"
-   ],
-   "raw": 3.12,
+   "takes": 1,
+   "warn": [],
+   "raw": 3.31,
    "lead": 0.01,
-   "tail": 0.07,
-   "gap": 0.67,
+   "tail": 0.05,
+   "gap": 0.63,
    "clip": 0,
    "end": 0.004
+  },
+  "apple": {
+   "takes": 1,
+   "warn": [],
+   "raw": 1.69,
+   "lead": 0,
+   "tail": 0,
+   "gap": 0.42,
+   "clip": 0,
+   "end": 0.031
+  },
+  "rest": {
+   "takes": 1,
+   "warn": [],
+   "raw": 3.65,
+   "lead": 0.21,
+   "tail": 0.01,
+   "gap": 0.49,
+   "clip": 0,
+   "end": 0.015
   }
  }
 }
