@@ -103,6 +103,7 @@ body.touch #banner{bottom:136px}
 @keyframes locAuto{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media(max-width:600px){#locWin .card{width:130px}#locWin .card .pic{font-size:60px;height:70px}#locWin .card .lbl{font-size:20px}#locWin h2{font-size:26px}}
 #runWord{position:absolute;top:calc(max(14px,env(safe-area-inset-top)) + 100px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 12px}
+#runTop #runWord{position:static;transform:none}   /* F4a: the slots sit in the top bar, where the time bar was */
 #runWord[hidden]{display:none}
 #runWord .pic{font-size:34px;margin-right:4px}
 #runWord i{display:grid;place-items:center;width:46px;height:52px;border-radius:12px;background:#eef3f7;border:3px dashed #b9c9d6;font:900 34px/1 system-ui,sans-serif;font-style:normal;color:#14324a}
@@ -152,8 +153,6 @@ body.flying .hud,body.flying #fire,body.flying #horn,body.flying #micBtn,body.fl
 #runHearts i{font-style:normal;display:inline-block;transition:transform .25s}#runHearts i.off{opacity:.45;transform:scale(.8)}
 #runEndRest{font-size:34px;font-weight:900;margin:-6px 0 -8px;color:var(--ink)}
 body.flying #card{z-index:51}
-#runTime{width:min(40vw,260px);height:16px;border-radius:9px;background:rgba(255,253,246,.7);box-shadow:0 3px 0 rgba(20,50,74,.25);overflow:hidden}
-#runBar{display:block;height:100%;width:100%;background:var(--sun);border-radius:9px}
 #runPad{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));display:flex;justify-content:center;gap:min(30vw,220px)}
 #runPad button{pointer-events:auto;width:96px;height:96px;border-radius:50%;background:rgba(255,253,246,.9);box-shadow:0 6px 0 rgba(20,50,74,.3);display:grid;place-items:center;touch-action:none}
 #runPad button:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(20,50,74,.3)}
@@ -272,7 +271,7 @@ body:not(.menu) #title{display:none}
 <div id="flash"></div>
 <div id="stationStub" hidden><div class="panel"><div class="big" aria-hidden="true">🧹</div><p id="stubTxt"></p><button id="stubBack"></button></div></div>
 <div id="runner" hidden>
-  <div id="runTop"><div id="runAsk" class="chip" hidden><span id="runAskT"></span><b id="runAskL"></b><span id="runAskP"></span></div><div id="runStars" class="chip">⭐ <b id="runN">0</b></div><div id="runHearts" class="chip" hidden></div><div id="runTime"><i id="runBar"></i></div></div>
+  <div id="runTop"><div id="runAsk" class="chip" hidden><span id="runAskT"></span><b id="runAskL"></b><span id="runAskP"></span></div><div id="runStars" class="chip">⭐ <b id="runN">0</b></div><div id="runHearts" class="chip" hidden></div></div>
   <div id="runHint" hidden><svg viewBox="0 0 110 66"><path d="M6 23h56V6l42 27-42 27V43H6z"/></svg></div>
   <div id="runPad">
     <button id="runL"><svg viewBox="0 0 24 24"><path d="M15 4 L6 12 L15 20Z" fill="#14324a"/></svg></button>
