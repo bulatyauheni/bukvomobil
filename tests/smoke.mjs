@@ -142,6 +142,7 @@ try {
 
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS),
     'игра загрузилась: __g.letters не пуст');
+    await page.evaluate(() => { window.__g.runner.cfg.maxRound = 60; });   // F4a: the old whole-round checks fly 60 s: the ceiling ends them
   must(await page.evaluate(() => document.body.classList.contains('menu')), 'открыто меню (body.menu)');
 
   // S2.0: the voice. The letter alone first (S2.3: its sound, "Ммм!"), then its anchor word ("Как в слове мяч!")
@@ -456,6 +457,7 @@ try {
   await audit(page, '«Катаемся» и «Найди букву»');
   await page.reload();
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра перезагрузилась');
+  await page.evaluate(() => { window.__g.runner.cfg.maxRound = 60; });   // F4a: the old whole-round checks fly 60 s: the ceiling ends them
   must(await page.getAttribute('#trailBtn', 'aria-pressed') === 'false', 'после перезагрузки след всё ещё выключен');
   const pr2 = await page.evaluate(k => { const d = window.__g.progress.data; return d.ru[k] || d.en[k] || null; }, tk);
   must(pr2 && pr2.n === pr.n && pr2.l === pr.l && pr2.c[wrong] === pr.c[wrong] && pr2.b === pr.b, 'статистика букв и коробки пережили перезагрузку', JSON.stringify(pr2));
@@ -536,8 +538,8 @@ try {
   await shot(page, 'runner-hint.png', 'подсказка: стрелка к верной букве и подсвеченная кнопка');
   // S2.3: the steps below hear every phrase out, which takes more than one round: the round is longer for them, and
   // then exactly a round's 60 s are flown on autopilot
-  const round60 = await page.evaluate(() => { const c = window.__g.runner.cfg, was = c.round; c.round = 600; return was; });
-  must(round60 === 60, 'F2: раунд полёта — 60 с', String(round60));
+  const round60 = await page.evaluate(() => { const c = window.__g.runner.cfg, was = c.maxRound; c.maxRound = 600; return was; });
+  must(round60 === 60, 'F2: раунд полёта в этих проверках — 60 с (F4a: потолок maxRound)', String(round60));
   // fly the armed row: into the right letter, a wrong one or an empty lane. Returns what happened.
   const flyRow = (pg, want) => pg.evaluate(want => {
     const g = window.__g, r = g.runner, rec = () => { const t = r.task(); return { right: t.right, wrong: t.wrong, missed: t.missed }; };
@@ -669,13 +671,13 @@ try {
   // the rest of the round on autopilot (right letters, stars on the way): ≥ 10 tasks in 60 s, every one shown ≥ 3 s ahead
   const fr = await page.evaluate(() => {
     const g = window.__g, r = g.runner, from = r.t, asked0 = r.task().asked;
-    r.cfg.round = from + 60;
+    r.cfg.maxRound = from + 60;
     for (let i = 0; i < 1400 && r.phase === 'fly'; i++) {
       const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS);
       if (o && o.lane !== r.lane) r.move(Math.sign(o.lane - r.lane));
       g.adv(.05);
     }
-    r.cfg.round = 60;
+    r.cfg.maxRound = 60;
     return { phase: r.phase, t: +(r.t - from).toFixed(3), asked: r.task().asked - asked0, letters: r.letters, stars: r.stars, task: r.task() };
   });
   must(fr.phase === 'end' && fr.t === 60, 'F2: раунд кончился через 60 с', JSON.stringify({ phase: fr.phase, t: fr.t }));
@@ -700,7 +702,7 @@ try {
   const pace = await page.evaluate(() => {
     const at = window.__spokenAt.slice(window.__flightFrom), tx = window.__spoken.slice(window.__flightFrom), L = [], W = [];
     at.forEach((t, i) => { if (/^Как в слове/.test(tx[i])) W.push(t); });
-    tx.forEach((t, i) => { if (Object.entries(window.__g.phrases.catalog.ru).some(([id, v]) => id.startsWith('letter.') && v === t)) L.push(/^Как в слове|^Молодец! |^Ничего! /.test(tx[i + 1] || '') ? '' : `${t} → ${tx[i + 1]}`); });   // the result may replace the last word
+    tx.forEach((t, i) => { if (Object.entries(window.__g.phrases.catalog.ru).some(([id, v]) => id.startsWith('letter.') && v === t)) L.push(/^Как в слове|^Молодец! |^Ничего! |^Полетали! |^Ох, устала /.test(tx[i + 1] || '') ? '' : `${t} → ${tx[i + 1]}`); });   // the result may replace the last word
     return { letters: L.length, words: W.length, cut: L.filter(Boolean) };
   });
   check(pace.letters >= 10 && pace.cut.length === 0 && pace.words >= pace.letters - 1, 'S2.3: в полёте за каждой названной буквой звучит её слово-якорь', JSON.stringify(pace));
@@ -754,11 +756,13 @@ try {
   // without ?dev the view and look stay fixed whatever the URL says
   await page.goto(url + '&view=charge&theme=sky');
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?view=charge без ?dev');
+  await page.evaluate(() => { window.__g.runner.cfg.maxRound = 60; });   // F4a: the old whole-round checks fly 60 s: the ceiling ends them
   check(await page.evaluate(() => window.__g.runView === null && window.__g.runTheme === null), 'F2: без ?dev ?view= и ?theme= не действуют (W1: ракурс и тему даёт локация)');
 
   // H1: stations, with ?dev. The circle by the hut on chicken legs opens the broom flight (F1; a placeholder without ?dev).
   await page.goto(url + '&dev');
   must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'игра загрузилась с ?dev');
+  await page.evaluate(() => { window.__g.runner.cfg.maxRound = 60; });   // F4a: the old whole-round checks fly 60 s: the ceiling ends them
   await page.click('[data-mode="free"]');
   await page.click('#go');
   must(ok(await until(page, () => window.__g.stations.list[0].visible, null, 3)), 'с ?dev в «Катаемся» виден круг у избушки',
@@ -843,7 +847,9 @@ try {
   await page.click('#go');
 
   // F1: the broom flight — three lanes, one key press = one lane, stars, a 60 s round, back to the island.
-  await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: null }); });
+  // F4a: this block steers at stars, not letters: the missed showings would bring hazards (counted in showings) — it checks the
+  // lanes, the stars and the round, so the arsenal is off here (F3's own checks are below)
+  await page.evaluate(() => { window.__spoken.length = 0; window.__g.runner.cfg.arsenal.on = false; window.__g.stations.enter('yaga', { item: null }); });
   must(ok(await until(page, () => window.__g.runner.active && window.__g.stations.info().phase === 'on', null, 1)), 'полёт начался');
   const r0 = await page.evaluate(() => { const r = window.__g.runner; return { lane: r.lane, t: r.t, stars: r.stars, n: r.objects.length, lead: r.lead(),
     hud: getComputedStyle(document.querySelector('#score')).display, flying: document.body.classList.contains('flying') }; });
@@ -888,6 +894,7 @@ try {
   must(fin.phase === 'end' && fin.t === 60, 'раунд кончился через 60 с', JSON.stringify(fin));
   const endTxt = await page.textContent('#runEndTxt');
   check(endTxt === `Поймано букв: ${fin.letters}` && await page.textContent('#runEndStars') === `⭐ Звёзд: ${fin.stars}`, 'итог «Поймано букв: N» и звёзды', endTxt);
+  await page.evaluate(() => { window.__g.runner.cfg.arsenal.on = true; });
   check(ok(await until(page, () => window.__spoken.some(t => /^(Молодец! [А-Я][а-я]+ (буква|буквы|букв)!|Молодец! Много букв!|Ничего! В следующий раз получится!)$/.test(t)), null, 10)), 'голос итога: «Молодец! N букв!» (или «Ничего! В следующий раз получится!»)',
     JSON.stringify(await page.evaluate(() => window.__spoken.slice(-3))));
   await page.waitForTimeout(600);   // the result panel's CSS, for the shot
@@ -1039,7 +1046,7 @@ try {
   check(quiet.seen.length === 0 && quiet.log0 === 0, 'F3b: до первого задания помех и бонусов нет', JSON.stringify(quiet.seen.slice(0, 4)));
   check(!!quiet.first && quiet.first.task >= 1 && quiet.first.t < 20, 'F3b: после первого задания помехи появляются, не дожидаясь 20 с', JSON.stringify({ first: quiet.first, firstTask: quiet.t1 }));
   // from here on only the things the test puts itself; let what is on the way go by
-  await page.evaluate(() => { const g = window.__g, r = g.runner; r.cfg.arsenal.on = false; for (let i = 0; i < 120; i++) g.adv(.05); r.cfg.round = 9999; r.hearts = 3; });
+  await page.evaluate(() => { const g = window.__g, r = g.runner; r.cfg.arsenal.on = false; for (let i = 0; i < 120; i++) g.adv(.05); r.cfg.maxRound = 9999; r.hearts = 3; });
   // the rider flies through one thing put in its own lane ~1.2 s ahead
   const flyThing = (kind, sec = 1.2) => page.evaluate(([kind, sec]) => {
     const g = window.__g, r = g.runner, b = r.arsenal(), at = window.__spoken.length, s = r.put(kind, r.lane + 1, sec);
@@ -1130,7 +1137,7 @@ try {
   const sayEndF3 = n => cat.ru.C['end.' + (!n ? 'none' : n > 20 ? 'many' : n)];
   check(await heard([cat.ru.C.rest, sayEndF3(restEnd.letters)], await page.evaluate(() => window.__restFrom)), `F3: голос «${cat.ru.C.rest}» … «${sayEndF3(restEnd.letters)}»`,
     JSON.stringify(await spokenFrom(await page.evaluate(() => window.__restFrom))));
-  await page.evaluate(k => { const r = window.__g.runner; r.cfg.round = 60; r.cfg.arsenal.on = true; r.taskCfg.decoys = k; }, keepDecoysF3);
+  await page.evaluate(k => { const r = window.__g.runner; r.cfg.maxRound = 60; r.cfg.arsenal.on = true; r.taskCfg.decoys = k; }, keepDecoysF3);
   await page.waitForTimeout(600);   // the result panel's CSS, for the shot
   await shot(page, 'f3-rest.png', 'мягкий конец раунда по сердечкам');
   await page.click('#runNext');
@@ -1283,18 +1290,17 @@ try {
       'W1: окошко помнит КОТ; слово продолжилось с Т; собрано — праздник, КОТ в progress', JSON.stringify({ lit, first: w3.first, word: w3.word, saved: w3.saved }));
     check(w3.hero.includes('yaga/cat') && await heard(['Собрали слово кот!', 'Забирай, внучок!'], 0), 'W1: кот сразу на герое; «Собрали слово кот!» … Баба-Яга: «Забирай, внучок!»',
       JSON.stringify({ hero: w3.hero, spoken: await spokenFrom(0) }));
-    await adv(page, 3);   // the party fades
+    await adv(page, 2);   // the party fades (F4a: the flight ends wordEnd = 3 s after the word)
     await page.evaluate(() => window.__g.runner.closeup('hero'));
     await shot(page, 'w1-hero-items.png', 'герой с котом за плечом');
     await page.evaluate(() => window.__g.runner.closeup(null));
-    // then the usual flight: the next tasks are open letters with their own anchor words
-    const nAfter = await page.evaluate(() => window.__g.runner.task().log.length);
-    await fly(() => window.__g.runner.task().log.filter(e => e.why !== 'hint').length >= 6);
-    const after = await page.evaluate(n => window.__g.runner.task().log.slice(n).filter(e => e.why !== 'hint').map(e => e.k), nAfter);
-    const open = await page.evaluate(() => window.__g.learn.open);
-    check(after.length >= 1 && after.every(k => open.includes(k)) && await page.evaluate(() => !window.__spoken.slice(-3).includes('Как в слове кот!')),
-      'W1: после слова — обычный полёт (открытые буквы, свои слова-якоря)', JSON.stringify({ after, open }));
-    await page.evaluate(() => { const g = window.__g, r = g.runner; while (r.phase === 'fly') g.adv(.05); g.adv(.1); });
+    // F4a: a complete word ends the flight once the party is over (wordEnd s): the usual result, the word's letters counted
+    const wEnd = await until(page, () => window.__g.runner.phase === 'end', null, 6);
+    const we = await page.evaluate(() => ({ why: window.__g.runner.endWhy, txt: document.querySelector('#runEndTxt').textContent, shown: !document.querySelector('#runEnd').hidden,
+      saved: JSON.parse(localStorage.getItem('bukvomobil-progress')).loc.yaga.items }));
+    check(ok(wEnd) && we.why === 'word' && we.shown && /^Поймано букв: \d+$/.test(we.txt) && we.saved.join() === 'cat' && ok(await until(page, () => { const s = window.__spoken, i = s.lastIndexOf('Забирай, внучок!'); return i >= 0 && s.slice(i).some(t => t.startsWith('Молодец!')); }, null, 10)),
+      'F4a: слово собрано — полёт кончился (праздник, «Забирай, внучок!», обычный итог), кот в progress', JSON.stringify({ wEnd, ...we }));
+    await adv(page, .1);
     await page.keyboard.press('Enter');
     must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: «Дальше» — на остров');
     const carW = await W('yaga');
@@ -1344,8 +1350,20 @@ try {
     check(td.word.done && td.saved.toy.items.join() === 'cap' && td.saved.yaga.items.join() === 'cat' && td.hero.includes('toy/cap') && td.hero.includes('yaga/cat') && !td.things
       && await heard(['Собираем слово дом!', 'Как в слове дом!', 'Собрали слово дом!', 'Держи колпак!'], 0),
       'W1: игрушечная — слово ДОМ собрано, колпак в progress (отдельно от избушки) и на герое вместе с котом; помех нет', JSON.stringify({ word: td.word, saved: td.saved, hero: td.hero, things: td.things }));
+    // F4a: without an arsenal the word ends the flight too (no hearts to lose)
+    const tEnd = await until(page, () => window.__g.runner.phase === 'end', null, 6);
+    check(ok(tEnd) && await page.evaluate(() => window.__g.runner.endWhy === 'word'), 'F4a: игрушечная без арсенала — слово собрано, полёт кончился', JSON.stringify({ tEnd }));
     await page.keyboard.press('Escape');
     must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'W1: игрушечная — Esc, назад на остров');
+    // F4a: «Просто полетать» without an arsenal: no hearts, so only the soft ceiling ends it; the host has no line of its own
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('toy', { item: null }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F4a: игрушечная, просто полетать — полёт начался');
+    const tc = await page.evaluate(() => { const g = window.__g, r = g.runner, at60 = []; for (let i = 0; i < 5200 && r.phase === 'fly'; i++) { g.adv(.05); if (Math.abs(r.t - 60.05) < 1e-6) at60.push(r.phase); }
+      return { t: +r.t.toFixed(2), why: r.endWhy, at60: at60[0], max: r.cfg.maxRound }; });
+    check(tc.at60 === 'fly' && tc.t === tc.max && tc.max === 240 && tc.why === 'tired' && await heard(['Полетали! Отдохнём!'], 0),
+      'F4a: игрушечная, просто полетать — на 60 с полёт идёт, кончается только потолком 240 с; своей реплики нет — «Полетали! Отдохнём!»', JSON.stringify(tc));
+    await page.keyboard.press('Escape');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'F4a: игрушечная — назад на остров');
     // its host's voice comes from its data (tools/tts.mjs): voice, style and speaker are in the recording's hash
     const toySp = speakersOf([TOY]).get('toy.hello'), yagaSp = SPEAKERS.get('hut.hello');
     check(toySp && toySp.voice === 'Puck' && toySp.speaker === 'gnome' && yagaSp && yagaSp.voice && yagaSp.speaker === 'yaga' && !SPEAKERS.has('task')
@@ -1525,6 +1543,70 @@ try {
       'L1: начатое слово хранит само слово — другое слово (переименовали) и старая запись числом начинаются заново, то же слово продолжается', JSON.stringify({ pOld, pRen, pSame }));
   }
   await audit(page, 'L1: подсказка уходит');
+  // F4a: the flight to the end. No 60 s timer: a free flight ends with no hearts or at the soft ceiling (maxRound, the host
+  // is tired); a word ends with the word or no hearts (the caught letters stay); the longer the flight, the more hazards.
+  {
+    await page.goto(url);
+    must(await waitFor(page, () => window.__g && window.__g.phrases.ready && window.__g.letters.length > 0, null, LOAD_MS), 'F4a: игра загрузилась');
+    await page.evaluate(() => window.__g.locations.ready);
+    await page.evaluate(() => window.__g.progress.reset());
+    await page.click('[data-mode="free"]'); await page.click('#go');
+    // a free flight at the hut on autopilot (it catches the letters, so it never loses a heart): no end at 60 s, the ceiling
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: null }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F4a: полёт у избушки начался');
+    check(await page.evaluate(() => !document.querySelector('#runTime') && !document.querySelector('#runWord:not([hidden])')), 'F4a: в свободном полёте полоски времени нет');
+    const fc = await page.evaluate(() => {
+      const g = window.__g, r = g.runner; let at60 = null;
+      for (let i = 0; i < 5200 && r.phase === 'fly'; i++) {
+        const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS);
+        if (o && o.lane !== r.lane) r.move(Math.sign(o.lane - r.lane));
+        g.adv(.05); if (at60 === null && r.t >= 60.05) at60 = r.phase;
+      }
+      // the hazards' spacing in showings: early (before 60 s) and late (after 120 s, the ramp's end)
+      const hz = r.arsenal().log.filter(e => e.kind === 'pot' || e.kind === 'shroom'), gap = (a, b) => { const g = hz.filter(e => e.t >= a && e.t < b).map(e => e.asked);
+        const d = g.slice(1).map((x, i) => x - g[i]); return d.length ? +(d.reduce((p, q) => p + q, 0) / d.length).toFixed(2) : null; },
+        haz = (a, b) => hz.filter(e => e.t >= a && e.t < b).length;
+      return { t: +r.t.toFixed(2), why: r.endWhy, at60, hearts: r.hearts, first: haz(0, 60), last: haz(180, 240), gapEarly: gap(0, 60), gapLate: gap(120, 240), max: r.cfg.maxRound, asked: r.task().asked,
+        shown: !document.querySelector('#runEnd').hidden, txt: document.querySelector('#runEndTxt').textContent, stars: document.querySelector('#runEndStars').textContent };
+    });
+    check(fc.at60 === 'fly', 'F4a: таймера 60 с нет — на 60 с полёт идёт дальше', JSON.stringify(fc));
+    check(fc.t === 240 && fc.max === 240 && fc.why === 'tired' && fc.shown && /^Поймано букв: \d+$/.test(fc.txt) && /^⭐ Звёзд: \d+$/.test(fc.stars),
+      'F4a: потолок 240 с — полёт кончился, обычный итог: буквы и звёзды', JSON.stringify(fc));
+    check(await heard(['Ох, устала я, внучок! Полетали!'], 0) && ok(await until(page, () => { const s = window.__spoken, i = s.indexOf('Ох, устала я, внучок! Полетали!'); return i >= 0 && s.slice(i).some(t => t.startsWith('Молодец!')); }, null, 10)),
+      'F4a: потолок — Баба-Яга: «Ох, устала я, внучок! Полетали!», потом итог голосом', JSON.stringify(await spokenFrom(0)));
+    check(fc.gapEarly >= 2 && fc.gapEarly <= 3 && fc.gapLate >= 1 && fc.gapLate <= 2 && fc.gapLate < fc.gapEarly,
+      `F4a: помехи учащаются — до 60 с одна в ${fc.gapEarly} показа, после 120 с одна в ${fc.gapLate} (не чаще раза в 1–2)`, JSON.stringify({ gapEarly: fc.gapEarly, gapLate: fc.gapLate, first: fc.first, last: fc.last, asked: fc.asked }));
+    await shot(page, 'f4a-tired.png', 'потолок: «Баба-Яга устала», итог');
+    await page.keyboard.press('Enter');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'F4a: «Дальше» — на остров');
+    // a word: two letters, then the hearts run out — the flight ends softly, the two letters stay
+    await page.evaluate(() => { window.__spoken.length = 0; window.__g.stations.enter('yaga', { item: 'hat' }); });
+    must(ok(await until(page, () => window.__g.runner.active, null, 1)), 'F4a: полёт за шляпой начался');
+    check(await page.evaluate(() => { const w = document.querySelector('#runWord'); return !!w && !w.hidden && w.parentElement.id === 'runTop'; }), 'F4a: в режиме слова слоты стоят в верхней строке, на месте полоски времени');
+    await shot(page, 'f4a-word-top.png', 'слоты слова в верхней строке');
+    const wh = await page.evaluate(() => {
+      const g = window.__g, r = g.runner;
+      for (let i = 0; i < 2000 && r.phase === 'fly' && g.locations.info('yaga').word.caught < 2; i++) {
+        const tk = r.task(), o = r.objects.find(o => o.ok && o.s === tk.armedS);
+        if (o && o.lane !== r.lane) r.move(Math.sign(o.lane - r.lane));
+        g.adv(.05);
+      }
+      r.cfg.arsenal.on = false; r.hearts = 1;
+      const caught = g.locations.info('yaga').word.caught;
+      for (let i = 0; i < 400 && r.phase === 'fly'; i++) {
+        if (!r.objects.some(o => o.kind === 'pot' && o.s < 0)) r.put('pot', r.lane + 1, 1.2);
+        g.adv(.05);
+      }
+      r.cfg.arsenal.on = true;
+      return { caught, phase: r.phase, why: r.endWhy, hearts: r.hearts, part: g.progress.loc('yaga').part, items: g.progress.loc('yaga').items };
+    });
+    check(wh.caught === 2 && wh.phase === 'end' && wh.why === 'rest' && wh.hearts === 0 && wh.part.hat && wh.part.hat.ru.n === 2 && wh.part.hat.ru.w === 'ШЛЯПА' && !wh.items.includes('hat')
+      && await heard(['Полетали! Отдохнём!'], 0),
+      'F4a: слово, 0 сердечек — полёт кончился мягко («Полетали! Отдохнём!»), пойманные 2 буквы ШЛЯПЫ сохранены, шляпы ещё нет', JSON.stringify(wh));
+    await page.keyboard.press('Enter');
+    must(ok(await until(page, () => window.__g.stations.info().phase === 'idle', null, 3)), 'F4a: назад на остров после слова');
+  }
+  await audit(page, 'F4a: полёт до конца');
   await page.close();
 
   // T1: the game as a child plays it: no seed, real time, the page's own frames, the real voice. Everything above

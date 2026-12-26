@@ -13,7 +13,7 @@
 //   letters: the word as an array of glyphs ('КОТ' → ['К','О','Т']), w: its phrase key ('yaga.cat'), from: letters caught
 //   before (a word half-caught in an earlier flight), entry(glyph) → the alphabet entry, pic: the item's picture,
 //   onLetter(n) — n letters are caught now (saved by the caller), onDone() — the word is complete,
-//   el: the runner's element (the slots go there), say(id, params, opts) }
+//   el: the runner's element (the party goes there), top: its top bar (the slots go there; F4a), say(id, params, opts) }
 
 export function createWordLesson(base,o){
   const L=o.letters,N=L.length;
@@ -26,7 +26,7 @@ export function createWordLesson(base,o){
     if(!o.el)return;
     if(!slots){
       slots=document.createElement('div');slots.id='runWord';slots.className='chip';
-      o.el.appendChild(slots);
+      (o.top||o.el).appendChild(slots);   // F4a: in the top bar, where the time bar was
     }
     slots.hidden=false;
     slots.innerHTML=(o.pic?`<span class="pic">${o.pic}</span>`:'')+L.map((ch,k)=>`<i class="${k<i?'on':k===i?'next':''}">${k<i?ch:''}</i>`).join('');

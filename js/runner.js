@@ -40,7 +40,8 @@ export const RUNNER_CFG={
   // A row counts as visible once it is on screen and the fog hides less than VIS of it; from there to the
   // rider takes lead() seconds. Must stay ≥ minLead (a console warning otherwise).
   minLead:3,
-  round:60,          // seconds of flight
+  maxRound:240,      // F4a: no timer; a soft ceiling, s: then the host is tired ("Ох, устала я, внучок!") and the usual result
+  wordEnd:3,         // F4a: s from a complete word to the result (the party, the host gives the item)
   lanes:3,laneW:3,   // lane count and width, m
   laneTime:.2,       // seconds for one lane change
   hitHalf:.55,       // an object is collected when the rider is within hitHalf·laneW of its lane centre
@@ -59,6 +60,12 @@ export const RUNNER_CFG={
     shroom:.4,         //   share of fly agarics among hazards
     bonusEvery:[2,3],  // a bonus at most once every 2–3 tasks: an apple when a heart is missing, else a feather…
     feather:.5,        //   …this often
+    // F4a: the longer the flight, the more hazards and the fewer bonuses: every, bonusEvery and feather go from the values
+    // above at 0 s to these at ramp.t s (straight), and stay
+    // aim: how often a hazard is thrown into the rider's own lane (when that is not the right letter's), 0 at the start;
+    // shroom: the fly agarics' share falls, so more of the hazards are pots. At most one hazard every 1–2 showings: one at
+    // every showing made the flight choppy. Tuned on simulated players (F4a report): a fidgety one ≈ 3 min, a still one ≈ 1.5–2 min
+    ramp:{t:120,every:[1,2],bonusEvery:[10,14],feather:.2,shroom:.2,aim:.6},
     shield:5,          // s of the feather's shield
     shroomFor:3,       // s of a fly agaric's spell
     bigHead:1.35,      //   the big head's scale
@@ -109,7 +116,7 @@ export function createRunner(ctx){
   const {THREE,renderer}=ctx,C=RUNNER_CFG;
   const rnd=ctx.rnd||Math.random;   // T1: a seeded stream with ?debug&seed
   const $=id=>document.getElementById(id);
-  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),barEl=$('runBar'),endEl=$('runEnd'),endTxt=$('runEndTxt'),heartsEl=$('runHearts'),restEl=$('runEndRest'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
+  const el=$('runner'),askEl=$('runAsk'),askT=$('runAskT'),askL=$('runAskL'),askP=$('runAskP'),hintEl=$('runHint'),endStars=$('runEndStars'),nEl=$('runN'),endEl=$('runEnd'),endTxt=$('runEndTxt'),heartsEl=$('runHearts'),restEl=$('runEndRest'),nextBtn=$('runNext'),lBtn=$('runL'),rBtn=$('runR');
 
   let built=false,lastLane=1,strips=[],stripGeo,stripMat,markGeo,markMat,trackY=0,trackOn=false,scene,cam,theme,themeId,KINDS;
   let rider,pose,headPivot,head,broom,face,hero,heroes={},backdrop=null,backdrops={},bloomWanted=false;
@@ -458,7 +465,7 @@ export function createRunner(ctx){
       tasks.reset({first:before===0});
       const kit=opts.arsenal&&ARSENAL_KITS[opts.arsenal];
       if(opts.arsenal&&!kit)console.warn('runner: no arsenal kit',opts.arsenal);
-      if(kit)arsenal=arsenalFor||(arsenalFor=createArsenal({THREE,scene,get cfg(){return C.arsenal},rnd,t:()=>t,tasks:()=>tasks.count,goal:goalLane,lanes:C.lanes,
+      if(kit)arsenal=arsenalFor||(arsenalFor=createArsenal({THREE,scene,get cfg(){return C.arsenal},rnd,t:()=>t,tasks:()=>tasks.count,asked:()=>tasks.asked,goal:goalLane,lane:()=>Math.round(lane+(C.lanes-1)/2),lanes:C.lanes,
         setSlot,hero:()=>hero,cam:()=>cam,say:ctx.say,voiceLeft:ctx.voiceLeft||(()=>0),sfx:k=>R.sfx(k),feel:k=>R.feel(k),hop:h=>{hopT=0;hopH=h},
         shake:()=>{shakeT=0},empty:()=>{restDue=true},hud:heartsUI}));
       try{warm(THREE,lesson.glyphs?lesson.glyphs():lesson.open().map(d=>d[0]))}catch(e){console.warn('runner: letters',e)}
@@ -469,7 +476,7 @@ export function createRunner(ctx){
     const ld=leadTime();if(ld<C.minLead)console.warn('runner: in view',viewId,'rows show up only',ld.toFixed(2),'s ahead');
     rider.position.set(0,1,0);headPivot.rotation.set(V.headTilt||0,0,0);
     face.setBase('neutral',true);
-    nEl.textContent='0';barEl.style.width='100%';askT.textContent=T.run_ask||'';showAsk();
+    nEl.textContent='0';overAt=null;askT.textContent=T.run_ask||'';showAsk();
     lBtn.setAttribute('aria-label',T.run_left);rBtn.setAttribute('aria-label',T.run_right);nextBtn.textContent=T.run_next;
     el.dataset.cam=viewId;          // the HUD may place things per view (index.html CSS)
     endEl.hidden=true;el.hidden=false;document.body.classList.add('flying');
@@ -487,13 +494,17 @@ export function createRunner(ctx){
     heartsEl.innerHTML=Array.from({length:max},(_,i)=>`<i class="${i<n?'on':'off'}">${i<n?'❤️':'🤍'}</i>`).join('');
     heartsEl.dataset.n=n;
   }
-  /* why: 'time' — the round is over; 'rest' (F3) — no hearts left: the same result, softly, never "you lost" */
-  function end(why='time'){
+  /* why (F4a): 'word' — the word is complete; 'rest' (F3) — no hearts left; 'tired' — the soft ceiling (maxRound).
+     The same result every time, softly, never "you lost" */
+  let overAt=null,overWhy=null;
+  /* the round ends `after` s from now (W1/F4a: a complete word ends it once the party is over) */
+  function over(why,after=why==='word'?C.wordEnd:0){if(phase==='fly'&&overAt===null){overAt=t+after;overWhy=why}}
+  function end(why='tired'){
     phase='end';endT=0;
     face.setBase('proud');
     if(lesson)lesson.end();
     if(arsenal)arsenal.end();
-    endWhy=why;if(restEl){restEl.hidden=why!=='rest';restEl.textContent=T.run_rest||''}
+    endWhy=why;if(restEl){restEl.hidden=why!=='rest'&&why!=='tired';restEl.textContent=T.run_rest||''}
     askEl.hidden=true;
     // F2: letters caught, then stars
     if(tasks){endTxt.textContent=T.run_total(caught);endStars.textContent=T.run_stars(stars);endStars.hidden=false}
@@ -501,6 +512,9 @@ export function createRunner(ctx){
     endEl.hidden=false;
     try{nextBtn.focus({preventScroll:true})}catch(_){}
     if(why==='rest'){ctx.say('rest',{},{replace:true});ctx.say('end',{n:caught})}   // F3: "What a flight! Let's rest!", then the letters
+    // F4a: the host's own line when it has one (O.tired, e.g. the hut's "Ох, устала я, внучок!"), else the usual rest
+    else if(why==='tired'){ctx.say(O.tired||'rest',{},{replace:true});ctx.say('end',{n:caught})}
+    else if(why==='word')ctx.say('end',{n:caught});   // the word's party and the host's gift are still being said
     else ctx.say('end',{n:caught},{replace:true});   // F2b: letters only; stars are on screen
   }
   function finish(){
@@ -519,7 +533,9 @@ export function createRunner(ctx){
     const flying=phase==='fly';
     if(flying){
       t+=dt;
-      if(t>=C.round){t=C.round;end()}
+      // F4a: the round ends when it is done (a word, no hearts) or at the soft ceiling — never by a timer
+      if(overAt!==null&&t>=overAt)end(overWhy);
+      else if(t>=C.maxRound){t=C.maxRound;end('tired')}
     }else{
       endT+=dt;
       if(endT>=C.endAuto)finish();
@@ -625,7 +641,6 @@ export function createRunner(ctx){
     updSparks(dt);
     if(chaser){const at=chaser.userData.at;chaser.position.y=at[1]+Math.sin(dist*.05)*.6;chaser.position.x=at[0]+Math.sin(dist*.031)*2;if(chaser.userData.update)chaser.userData.update(dt,dist/speed)}
     /* hud */
-    barEl.style.width=(100*(1-t/C.round)).toFixed(1)+'%';
     if(arsenal)arsenal.update(dt,flying,ctx.now?ctx.now():performance.now()/1000);
     if(shakeT<C.arsenal.shake)shakeT+=dt;
     if(flying&&restDue){restDue=false;end('rest')}
@@ -879,11 +894,11 @@ export function createRunner(ctx){
     // F2: seconds since the current letter task first showed (the progress time while flying)
     get taskSec(){return tasks?tasks.taskSec():0},
     get head(){return head},get headPivot(){return headPivot},get face(){return face},
-    get hero(){return hero},get phase(){return phase},get el(){return el},
+    get hero(){return hero},get phase(){return phase},get el(){return el},get top(){return $('runTop')},over,
     // test / debug hook (window.__g.runner)
     hook:{
       get active(){return phase==='fly'},get phase(){return phase},get lane(){return lane},get x(){return x},
-      get t(){return t},get stars(){return stars},get objects(){return objects()},
+      get t(){return t},get stars(){return stars},get objects(){return objects()},get endWhy(){return endWhy},over,
       get view(){return viewId},get speed(){return speed},get spawn(){return spawn},get emotion(){return face&&face.emotion},
       get views(){return RUNNER_THEMES.sky.views},
       lead:leadTime,cfg:C,tick:dt=>update(dt),move,faceVisible,riderBox,cloudHits,rowStats,

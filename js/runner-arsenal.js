@@ -9,8 +9,9 @@
 // ("What a flight! Let's rest!") with the usual result.
 //
 // Where things go (runner.js asks fill(r) for every fresh row that is not kept for a task):
-//   - none until more than `from` tasks were asked (F3b: 0 — never before the first task), then a hazard at most once every `every` tasks, a bonus at most once
-//     every `bonusEvery` tasks (an apple only when a heart is missing, else a feather now and then);
+//   - none until more than `from` tasks were asked (F3b: 0 — never before the first task), then a hazard at most once every `every` showings, a bonus at most once
+//     every `bonusEvery` showings (an apple only when a heart is missing, else a feather now and then). F4a: showings, not tasks — a task
+//     shown again (a missed row, a wrong letter) counts too, so a child who does not move still meets things; and both ranges ramp with time;
 //   - a row with a thing never gets letters (runner-letters.js skips rows with r.item);
 //   - never in the lane of the right letter now on its way; and the letters of a new task are placed so that no hazard
 //     ahead stands in the right letter's lane, nor (nearer than the letters) in a lane between the rider and it
@@ -94,10 +95,16 @@ export function makeArsenalKinds(THREE){
 
 export function createArsenal(eng){
   const {THREE}=eng,A=()=>eng.cfg;
-  let hearts=3,shieldT=0,spell=null,spellT=0,hicT=0,nextHaz=0,nextBonus=0,headK=1,log=[],st=null;
-  const roll=r=>r[0]+Math.floor(eng.rnd()*(r[1]-r[0]+1));
+  let hearts=3,shieldT=0,spell=null,spellT=0,hicT=0,nextHaz=0,nextBonus=0,headK=1,log=[],st=null,aimAcc=0;
+  // a whole number of tasks in the range r (at 0 s the same draw as before F4a: [2,3] gives 2 or 3, half and half)
+  const roll=r=>Math.max(1,Math.round(r[0]+eng.rnd()*(r[1]-r[0])));
+  /* F4a: the arsenal's values now: from the start values to ramp's by flight time */
+  function now(){
+    const C=A(),R=C.ramp,k=R?Math.min(1,eng.t()/R.t):0,at=(a,b)=>a+(b-a)*k,rg=(a,b)=>[at(a[0],b[0]),at(a[1],b[1])];
+    return R?{every:rg(C.every,R.every),bonusEvery:rg(C.bonusEvery,R.bonusEvery),feather:at(C.feather,R.feather),aim:at(0,R.aim||0),shroom:at(C.shroom,R.shroom??C.shroom)}:{...C,aim:0};
+  }
   function reset(){
-    hearts=A().hearts;shieldT=0;spell=null;spellT=0;hicT=0;nextHaz=0;nextBonus=0;log=[];
+    hearts=A().hearts;shieldT=0;spell=null;spellT=0;hicT=0;nextHaz=0;nextBonus=0;log=[];aimAcc=0;
     st={pots:0,shrooms:0,apples:0,feathers:0,blocked:0,lost:0};
     spotsOn(false);headK=1;bighead(1);showShield(0);eng.hud(hearts);
   }
@@ -107,23 +114,28 @@ export function createArsenal(eng){
   function fill(r){
     const C=A();
     if(!C.on||eng.tasks()<=C.from)return false;
-    const n=eng.tasks();let kind=null;
-    if(n>=nextHaz)kind=eng.rnd()<C.shroom?'shroom':'pot';
+    const n=eng.asked?eng.asked():eng.tasks(),N=now();let kind=null;   // F4a: counted in showings
+    if(n>=nextHaz)kind=eng.rnd()<N.shroom?'shroom':'pot';
     else if(n>=nextBonus){
-      kind=hearts<C.hearts?'apple':eng.rnd()<C.feather?'feather':null;
-      if(!kind){nextBonus=n+roll(C.bonusEvery);return false}
+      kind=hearts<C.hearts?'apple':eng.rnd()<N.feather?'feather':null;
+      if(!kind){nextBonus=n+roll(N.bonusEvery);return false}
     }
     if(!kind)return false;
     const goal=eng.goal(),free=[...Array(eng.lanes).keys()].filter(l=>l!==goal);
-    const l=free[Math.floor(eng.rnd()*free.length)];
+    // F4a: later in the flight a hazard is more often thrown at the rider (its lane, never the right letter's): a dodge
+    // no random draw for it (the seeded rows stay as they were): the aim's share adds up, a whole one is a throw at the rider
+    const me=eng.lane?eng.lane():null,can=HAZARDS.includes(kind)&&N.aim>0&&free.includes(me);
+    if(can)aimAcc+=N.aim;
+    const aimed=can&&aimAcc>=1;if(aimed)aimAcc-=1;
+    const l=aimed?me:free[Math.floor(eng.rnd()*free.length)];
     put(r,kind,l);
-    if(HAZARDS.includes(kind))nextHaz=n+roll(C.every);else nextBonus=n+roll(C.bonusEvery);
+    if(HAZARDS.includes(kind))nextHaz=n+roll(N.every);else nextBonus=n+roll(N.bonusEvery);
     return true;
   }
   function put(r,kind,l){
     r.slots.forEach(s=>eng.setSlot(s,null));
     eng.setSlot(r.slots[l],kind);r.item=kind;
-    log.push({t:+eng.t().toFixed(2),kind,lane:l,task:eng.tasks(),goal:eng.goal()});
+    log.push({t:+eng.t().toFixed(2),kind,lane:l,task:eng.tasks(),asked:eng.asked?eng.asked():null,goal:eng.goal(),me:eng.lane?eng.lane():null});
     if(log.length>200)log.shift();
   }
 

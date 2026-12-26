@@ -9,7 +9,7 @@ export default {
     speaker:'yaga',
     voice:{name:'Gacrux',   // Gemini TTS voice, picked by the owner after a trial of 4 (W1)
       style:'Playful, kind old grandmother from a Russian fairy tale, slightly creaky voice, cheerful and warm, never scary, speaking to a 4-year-old.'},
-    lines:{hello:'hut.hello',ask:'hut.ask',give:'hut.give'},
+    lines:{hello:'hut.hello',ask:'hut.ask',give:'hut.give',tired:'hut.tired'},   // tired: the flight's soft ceiling (F4a)
   },
   // the circle on the island: next to the place `pad` (an id of PADS), `at` in the place's own frame
   station:{pad:'swamp',at:[0,13],icon:'🧹',label:'st_yaga',call:'station.yaga'},

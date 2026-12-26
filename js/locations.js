@@ -98,19 +98,20 @@ export function createLocations(ctx){
       const it=choice.item&&L.shop.find(x=>x.id===choice.item);
       if(it&&!P.loc(L.id).items.includes(it.id)){
         const W=it.word[lg],letters=[...W],from=P.caught(L.id,it.id,lg,W);   // L1: a renamed word starts again
-        word=createWordLesson(ctx.lesson,{letters,w:L.id+'.'+it.id,from,entry:ctx.entry,pic:it.pic,el:R.el,say:ctx.say,
+        word=createWordLesson(ctx.lesson,{letters,w:L.id+'.'+it.id,from,entry:ctx.entry,pic:it.pic,el:R.el,top:R.top,say:ctx.say,
           onLetter:n=>P.part(L.id,it.id,lg,n,W),
           onDone:()=>{
             P.own(L.id,it.id);wear.hero(R.hero,worn());dressCar();
             if(ctx.celebrate)ctx.celebrate();
             ctx.say(L.host.lines.give,{},{keep:true});
+            R.over('word');   // F4a: a complete word ends the flight, once the party is over
           }});
       }
       const m=rec.models||{},ch=F.chaser&&m.chasers&&m.chasers[F.chaser.model];
       // a quick choice must not wait for the host: what still waits is dropped, the phrase being said ends by itself
       if(!opts.pick&&ctx.phrases.hush)ctx.phrases.hush();
       cur.phase='flight';cur.word=word;
-      R.start({...opts,theme:F.theme,view,ride:F.ride,arsenal:F.arsenal||null,
+      R.start({...opts,theme:F.theme,view,ride:F.ride,arsenal:F.arsenal||null,tired:L.host.lines.tired||null,
         chaser:ch?{make:ch,at:F.chaser.at}:null,
         lesson:word?word.lesson:ctx.lesson,
         dress:h=>wear.hero(h,worn())},res=>{const d=done;done=null;if(d)d(res)});

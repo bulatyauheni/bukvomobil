@@ -206,7 +206,7 @@ export function createLetterTasks(eng,lesson){
   /* L1: what the chip shows: {level, shown} — shown: the letter is on it */
   const ask=()=>({level,shown:revealed||level==='show'});
   return {reset,row,hit,passed,drop,tick,coachDir,ask,
-    get target(){return target},get armed(){return armed},get count(){return st.tasks},
+    get target(){return target},get armed(){return armed},get count(){return st.tasks},get asked(){return st.asked},
     taskSec:()=>Math.max(0,eng.t()-since),
     info:()=>({target:target&&target[0],armedLane:armed?(armed.slots.find(s=>s.d&&target&&s.d[0]===target[0])||{}).lane:null,
       armedS:armed?+armed.s.toFixed(2):null,...ask(),first,back,fails,rights,coach:!!(armed&&armed.coach),...st,log:st.log.slice(-40),head:st.log.filter(e=>e.why!=="hint").slice(0,12),hintTasks:st.log.filter(e=>e.why==="hint").map(e=>e.task)})};
