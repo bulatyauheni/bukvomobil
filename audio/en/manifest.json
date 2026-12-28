@@ -911,6 +911,30 @@
   "hash": "d63227d5623b",
   "v": "2d1fa50f"
  },
+ "item.yaga.cat": {
+  "file": "item.yaga.cat.mp3",
+  "dur": 5.18,
+  "hash": "bbb35543b7bc",
+  "v": "45811671"
+ },
+ "item.yaga.hat": {
+  "file": "item.yaga.hat.mp3",
+  "dur": 6.14,
+  "hash": "75a249a3580c",
+  "v": "a0a41c68"
+ },
+ "item.yaga.broom": {
+  "file": "item.yaga.broom.mp3",
+  "dur": 5.41,
+  "hash": "a8a6b04ad8df",
+  "v": "4a5c9107"
+ },
+ "item.yaga.cloak": {
+  "file": "item.yaga.cloak.mp3",
+  "dur": 5.9,
+  "hash": "d38b57ee4e9e",
+  "v": "8bd49b2f"
+ },
  "collect.yaga.cat": {
   "file": "collect.yaga.cat.mp3",
   "dur": 2.25,

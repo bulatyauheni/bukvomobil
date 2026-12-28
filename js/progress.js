@@ -20,7 +20,9 @@
 // a version bump too: older records have no by, so their totals are bigger than the sum of by).
 // W1 (v2): loc = {<location id>: {items:[item ids won], part:{<item>:{ru:{w, n}, en:…}} the word and how many of its
 //   letters are caught so far (L1: the word is kept, so a renamed word starts again; an old bare count is dropped),
-//   last:{item: item id or null (just fly), view}} — what the location's window offers first}.
+//   last:{item: item id or null (just fly), view}} — what the location's window offers first;
+//   W1v: worn:[item ids] — what the child has on now, of what was won; absent in older records: everything won is worn,
+//   and the first change (a win, put on, take off) writes them all there first; [] — everything is off}.
 // v1 data is kept as it is and gets an empty loc (migrate); prefs from before W1 may seed loc.<id>.last (index.html).
 export const PROGRESS_KEY='bukvomobil-progress',PROGRESS_VER=2;
 const LANGS=['ru','en'],NUMS=['n','f','l','s','e','h','at','k','sh'],KEEP_T=5;
@@ -68,6 +70,7 @@ function cleanLoc(r){
     if(r.last.item===null||typeof r.last.item==='string'&&ID.test(r.last.item))L.last.item=r.last.item;
     if(typeof r.last.view==='string'&&ID.test(r.last.view))L.last.view=r.last.view;
   }
+  if(Array.isArray(r.worn))L.worn=[...new Set(r.worn.filter(x=>typeof x==='string'&&ID.test(x)&&L.items.includes(x)))];
   return L;
 }
 const blankLoc=()=>({items:[],part:{},last:{}});
@@ -129,10 +132,24 @@ export function createProgress(ctx){
     if(o.w===w)return o.n;
     part(id,item,lg,0);return 0;
   }
-  /* a copy of a location's record: {items, part, last} */
+  /* a copy of a location's record: {items, part, last, worn?} */
   function loc(id){const L=data.loc[id]||blankLoc();return JSON.parse(JSON.stringify(L))}
-  /* the item is won: it is the child's, its half-caught word is forgotten */
-  function own(id,item){const L=locRec(id);if(!L.items.includes(item))L.items.push(item);delete L.part[item];save()}
+  /* W1v: what is worn of what was won (an old record without worn: all of it) */
+  function wornOf(id){const L=data.loc[id];return L?(Array.isArray(L.worn)?L.worn:L.items).slice():[]}
+  const wornRec=L=>Array.isArray(L.worn)?L.worn:(L.worn=L.items.slice());   // the first change writes the old "all" down
+  /* the item is won: it is the child's and put on at once, its half-caught word is forgotten */
+  function own(id,item){
+    const L=locRec(id);
+    if(!L.items.includes(item)){const w=wornRec(L);L.items.push(item);if(!w.includes(item))w.push(item)}
+    delete L.part[item];save();
+  }
+  /* W1v: put a won item on (on = true) or take it off; an item not won cannot be worn → false */
+  function wear(id,item,on){
+    const L=data.loc[id];if(!L||!L.items.includes(item))return false;
+    const w=wornRec(L),i=w.indexOf(item);
+    if(on&&i<0)w.push(item);else if(!on&&i>=0)w.splice(i,1);
+    save();return true;
+  }
   /* n letters of the item's word w in language lg are caught (0: none) */
   function part(id,item,lg,n,w){
     if(!LANGS.includes(lg))return;
@@ -182,5 +199,5 @@ export function createProgress(ctx){
     toggle();
   });
 
-  return {start,found,miss,reset,toggle,flew,rec,save,loc,own,part,caught,last,get data(){return data},get cur(){return cur}};
+  return {start,found,miss,reset,toggle,flew,rec,save,loc,own,wear,wornOf,part,caught,last,get data(){return data},get cur(){return cur}};
 }

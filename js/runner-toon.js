@@ -190,6 +190,6 @@ export function makeYaga(THREE){
     if(boltOn>0){if((boltOn-=dt)<=0)bolts.forEach(b=>{b.visible=false})}
     else if((flash-=dt)<=0){flash=3+R()*3;boltOn=.16;const b=bolts[Math.floor(R()*bolts.length)];b.visible=true;b.scale.x=R()<.5?-1:1}
   };
-  root.userData.parts={her,head,shR,pestle,bolts};
+  root.userData.parts={her,head,shR,pestle,bolts,cloud};   // W1v: the window hides the cloud
   return root;
 }

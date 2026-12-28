@@ -1841,6 +1841,46 @@
    "gap": 0.21,
    "clip": 0,
    "end": 0.007
+  },
+  "item.yaga.cat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.05,
+   "lead": 0.01,
+   "tail": 0.1,
+   "gap": 0.5,
+   "clip": 0,
+   "end": 0.002
+  },
+  "item.yaga.hat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.5,
+   "lead": 0,
+   "tail": 0.13,
+   "gap": 0.53,
+   "clip": 0,
+   "end": 0.003
+  },
+  "item.yaga.broom": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.9,
+   "lead": 0,
+   "tail": 0.02,
+   "gap": 0.66,
+   "clip": 0,
+   "end": 0.009
+  },
+  "item.yaga.cloak": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.68,
+   "lead": 0.16,
+   "tail": 0.12,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.003
   }
  },
  "en": {
@@ -3488,6 +3528,46 @@
    "gap": 0.38,
    "clip": 0,
    "end": 0.005
+  },
+  "item.yaga.cat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.25,
+   "lead": 0.02,
+   "tail": 0.23,
+   "gap": 0.41,
+   "clip": 0,
+   "end": 0.005
+  },
+  "item.yaga.hat": {
+   "takes": 1,
+   "warn": [],
+   "raw": 6.27,
+   "lead": 0.01,
+   "tail": 0.3,
+   "gap": 0.39,
+   "clip": 0,
+   "end": 0.007
+  },
+  "item.yaga.broom": {
+   "takes": 1,
+   "warn": [],
+   "raw": 5.52,
+   "lead": 0,
+   "tail": 0.29,
+   "gap": 0.27,
+   "clip": 0,
+   "end": 0.004
+  },
+  "item.yaga.cloak": {
+   "takes": 1,
+   "warn": [],
+   "raw": 6.03,
+   "lead": 0.05,
+   "tail": 0.26,
+   "gap": 0.35,
+   "clip": 0,
+   "end": 0.009
   }
  }
 }
